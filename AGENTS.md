@@ -273,7 +273,10 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
   MCP tools so the kit stays consistent.
 - Installer: `powershell -File installer\build-installer.ps1` → `build\KidsMode-Setup.exe` —
   one offline exe (IFW = Qt Installer Framework, `E:\Qt\Tools\QtInstallerFramework\4.10`),
-  per-user install to `AppData\Local\Programs`. A **Shortcuts** wizard page (after *Installation
+  per-user install to `AppData\Local\Programs`. The **version follows the newest git tag** (`v0.4`
+  → `0.4.0`, rewritten into `config.xml` + `package.xml` at build time; `-Version x.y.z` overrides),
+  so the installer, the tag and the GitHub release never disagree — commit that metadata bump with
+  the release. A **Shortcuts** wizard page (after *Installation
   Folder*) asks where to put the launchers: Start Menu always, Desktop ticked by default, Startup
   clear by default — that box carries the red "off means no autostart" note, because ticking it is
   what makes Kids Mode take over the child's sign-in. `@DesktopDir@` is used for the desktop entry,
@@ -295,6 +298,25 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
   `@StartMenuDir@` and `@DesktopDir@` ignore `--root` and touch the **real** user folders — the
   test creates and removes real shortcuts. `--root` is refused in graphical mode, and the wizard
   freezes if its stderr is a pipe nobody drains (`cmd /c setup.exe --verbose > log.txt 2>&1`).
+
+## Releasing
+
+`powershell -File installer\release.ps1 -Tag v0.5 [-NotesFile notes.md]` does the whole thing in
+the one order that keeps the tag, the binary and the release page honest: clean tree → annotated
+tag → build (the installer's `<Version>` comes from that tag) → commit the metadata bump → push
+`main` + the tag → `gh release create <tag> build\KidsMode-Setup.exe --verify-tag`. `-DryRun`
+runs the checks and prints the plan instead. Never release from a dirty tree, and never tag after
+building: the tag has to point at the commit the exe was built from.
+
+- `gh` is installed by scoop. It is **not** logged in interactively: `gh auth login` rejects the
+  token Git Credential Manager holds (missing `read:org`), so `release.ps1` hands that token to
+  `gh` through `GH_TOKEN` for its own process only — nothing new is stored on disk. If you would
+  rather gh keep its own login, `gh auth login --web` does that.
+- The asset is always named `KidsMode-Setup.exe`, because the README links *latest release* →
+  that file. The script prints the local SHA-256; compare it with the asset's `digest` from
+  `gh release view <tag> --json assets`.
+- `--verify-tag` only proves the tag exists on GitHub, not that the exe came from it — the order
+  above plus the stale-exe check in `build-installer.ps1` are what keep the binary honest.
 
 ## Testing
 
