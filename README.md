@@ -8,19 +8,22 @@ account the child can get locked out of.
 ![What the child sees](docs/images/launcher.png)
 
 **It is a boundary, not a lock.** It is a UI convenience, not parental control: Task Manager,
-Ctrl+Alt+Del, another Windows account or a reboot can get around it. That is accepted — this is
+Ctrl+Alt+Del, another Windows account or a reboot can get around it. It covers **one screen — the
+main display**; a second monitor keeps showing Windows as usual. Both limits are accepted: this is
 a family tool for a shared PC, not surveillance or a walled garden.
 
 ## What it does
 
-- **One screen the child trusts.** The launcher fills the whole display. While an app runs, the
+- **One screen the child trusts.** The launcher fills the whole main display — the only display it
+  covers, so use one monitor or make the child's the main one. While an app runs, the
   launcher stays behind it as a plain cream backdrop, so the desktop and its icons never flash
   into view around a small window.
 - **A daily time limit**, counted only while the launcher or the approved app is actually on
   screen. Warnings at 5 and 1 minute (amber, never alarming red). The count is saved, so a
   restart or reboot does not refill the day.
 - **A friendly lock** when time is up, with a big touch-friendly keypad — a parent types the PIN,
-  then chooses **Add 15 minutes** or **Quit Kids Mode**.
+  then chooses **Add 15 minutes**, **Settings…** or **Quit Kids Mode**. The same keypad is what the
+  **Parent** button opens, so a touchscreen is enough for the whole thing.
 - **Approved apps only.** Add them by name from the Start Menu — the same names and icons
   Windows shows — or point at an `.exe`. Store games like Math Kids or Coloring Book work too.
 - **A parent way out**, always: a small **Parent** button (or a two-second hold on the time bar).
@@ -45,7 +48,7 @@ a family tool for a shared PC, not surveillance or a walled garden.
     <td width="50%">
       <img src="docs/images/parent-control.png" alt="The parent settings dialog: time per day, approved apps and PIN"><br>
       <sub>Everything a parent sets, in one plain dialog: the daily limit, the approved apps,
-      the PIN. Changes take effect immediately.</sub>
+      the PIN. Changes are applied when you press OK.</sub>
     </td>
     <td width="50%">
       <img src="docs/images/startmenu.png" alt="Add apps by name from the Start Menu, with icons"><br>
@@ -62,13 +65,26 @@ required). It installs for the current user only and asks for no administrator r
 
 ## Set it up (about two minutes)
 
-1. **Log in as the child** and run Kids Mode. First launch asks for a 4-digit PIN, a daily
-   limit, and at least one app.
-2. Press **Add from Start Menu…** and tick the apps and games your child may open — type
+Do all of this **while logged in as the child's Windows account**. The installer writes to that
+account only (`AppData\Local\Programs`, no administrator rights), and it is that account's sign-in
+Kids Mode takes over — install it under your own name and it will lock *your* desktop, not theirs.
+
+1. Run **`KidsMode-Setup.exe`**. On the **Shortcuts** page it asks where the launchers go: a Start
+   Menu entry (always), a **desktop** icon (ticked for you), and **Open Kids Mode by itself when
+   this user signs in** (left clear). **Tick that last one on the child's own PC** — it is what
+   makes signing in drop straight into Kids Mode instead of the normal Windows desktop, and it is
+   the one thing a reboot cannot undo on its own. Left off, someone has to open Kids Mode by hand
+   after every restart, and until then the child sees the plain desktop. (Already installed? The
+   same switch is Task Manager → Startup apps → Kids Mode.)
+2. Start Kids Mode. The first launch asks for a 4-digit PIN, a daily limit, and at least one app.
+3. Press **Add from Start Menu…** and tick the apps and games your child may open — type
    "game" to see just the games. Store games included.
-3. Add a shortcut to the child's Startup folder (`Win+R` → `shell:startup`) so Kids Mode opens
-   on its own at sign-in. The setup installer can do this for you.
-4. To change the limit or apps later: press **Parent**, enter the PIN, choose **Settings…**.
+4. To change the limit or the apps later: press **Parent**, enter the PIN, choose **Settings…**.
+   You never need the PIN to edit an app or the time limit — the PIN is only the way in.
+
+Kids Mode starts when *this* account signs in — not when the machine boots, and not for any other
+account on it. And it covers the **main display** only: on a two-monitor PC, make the child's
+monitor the main one, or the second screen keeps showing Windows.
 
 To reset everything, delete `%APPDATA%\KidsMode\` and run it again. The settings and today's
 usage are two readable JSON files in that folder — nothing is hidden, and a child who edits them

@@ -24,10 +24,14 @@ or shell replacement. Say the same sentence in the README and the settings dialo
   **+15 minutes** shows the same session again; **Quit Kids Mode** kills it.
 - While an app runs the launcher stays behind it as a blank cream backdrop, so the desktop is
   never visible around a small window.
-- Lock screen: "Time's up!", a 4-dot PIN display and a 3x4 keypad. Correct PIN → two buttons:
-  **Add 15 minutes** / **Quit Kids Mode**.
-- The launcher has a small **Parent** button (and a 2 s press on the time bar). PIN → three
-  choices: **Settings…** / **Quit Kids Mode** / Cancel. Without it there is no way out.
+- Lock screen: "Time's up!", a 4-dot PIN display and a 3x4 keypad. Correct PIN → three buttons:
+  **Add 15 minutes** / **Settings…** / **Quit Kids Mode**. Settings closes back onto the lock
+  screen, which re-locks while the day is still spent.
+- The launcher has a small **Parent** button (and a 2 s press on the time bar). It opens the same
+  keypad page (titled "Parent", with a **Cancel** key) — no native text box, so a touchscreen is
+  enough. Correct PIN → the **same parent page** the lock screen uses, with **Add 15 minutes**
+  hidden (time is left) and **Cancel** shown. Without the gate there is no way out. A wrong PIN
+  stays on the keypad and says so inline.
 - Warnings at 5 and 1 minute, amber. Never pure red.
 - Everything the app does is logged to `kidsmode.log`. No telemetry.
 - Single child account, primary screen only, no network.
@@ -52,6 +56,7 @@ or shell replacement. Say the same sentence in the README and the settings dialo
 | `Launcher` | full screen, topmost | none | running |
 | `AppRunning` | cream backdrop (launcher, bottom of the z-order) + HUD strip | exactly 1 | running |
 | `Locked` | full screen, topmost | none | paused |
+| `ParentGate` | full screen lock page (keypad, then the parent page; Cancel shown), topmost | none | paused |
 | `Settings` | modal dialog over the cream backdrop | none | paused |
 
 - start → `Settings` (setup) when `policy.json` is missing, has no PIN or has no apps;
@@ -61,10 +66,17 @@ or shell replacement. Say the same sentence in the README and the settings dialo
 - child `finished()` → `Launcher` (which locks instead if the budget just ran out).
 - HUD Home → confirm, stop the child → `Launcher`.
 - exhausted → hide the child (`suspendChild()`), save → `Locked`.
-- `Locked` + correct PIN → parent choices → add 15 min or quit. The top-up shows the suspended
-  app again (`resumeChild()`, same process, same progress) and puts the timer back in `AppRunning`;
-  if that app died while hidden it lands in `Launcher` instead. Quit kills it via `aboutToQuit`.
-- `Launcher`: the **Parent** button, or a 2 s press on the time bar → PIN → Settings… / Quit / Cancel.
+- `Locked` + correct PIN → parent choices → add 15 min, Settings… or quit. The top-up shows the
+  suspended app again (`resumeChild()`, same process, same progress) and puts the timer back in
+  `AppRunning`; if that app died while hidden it lands in `Launcher` instead. Quit kills it via
+  `aboutToQuit`. Settings… runs `openSettingsDialog()`, then `enterLauncher()`, which re-locks
+  while the day is still spent.
+- `Launcher`: the **Parent** button, or a 2 s press on the time bar → `ParentGate` (the lock
+  keypad, Cancel visible) → correct PIN → the lock screen's parent page with the top-up hidden and
+  Cancel shown → Settings… / Quit / Cancel. The gate is not a dialog: the launcher stays topmost,
+  so the 1 s guard treats it like `Launcher`/`Locked`. **One parent menu for both doors**
+  (`showParentChoices()` reads `m_gateMode`): no `QMessageBox` menu — a native box is mouse-sized,
+  dark and reads as an error. Native dialogs stay for yes/no (`confirm()`) and warnings.
 
 Rules:
 
@@ -175,13 +187,20 @@ low-contrast "🔒 **Parent**" button beside it. Glyphs live in their own labels
 the a11y names ("Kids Mode", "N minutes left", "Parent"). Tile labels are
 `friendlyName()` or the parent's `shownName` (Settings → **Rename…**), wrapped onto two lines by
 `wrapName()`; the tooltip keeps the real Windows name and path. A tile whose exe is gone is
-disabled with a tooltip, never crashing the paint. Tab + Enter must work;
-visible focus ring. No badges, streaks or red.
+disabled with a tooltip, never crashing the paint. Tab + Enter must work on the tiles; visible
+focus ring on the tiles (not on the PIN keys, see below). No badges, streaks or red.
 
 **Lock screen:** same warm palette, "Time's up!", "Ask a grown-up to unlock.", four PIN dots and
 a 3x4 keypad — a touchscreen with no keyboard is enough. A wrong PIN clears the dots and says so;
-a lockout says how many minutes. The correct PIN swaps to two big buttons: *Add 15 minutes* and
-*Quit Kids Mode*.
+a lockout says how many minutes. The correct PIN swaps to three big buttons: *Add 15 minutes*,
+*Settings…* and *Quit Kids Mode*. Both pages of this stack double as the launcher's **Parent** gate
+(`showParentGate()`): the keypad's title and subtitle swap to "Parent" / "Enter your PIN." and a
+**Cancel** key appears, and the parent page hides *Add 15 minutes* and shows its own **Cancel** —
+on the lock screen both are hidden, where cancelling could only return to being locked.
+**The PIN keys take no focus and have no pressed state** (`keypadButton`): a key that lights up
+says which digit was typed, which is the one thing a PIN screen must not do. A mouse still gets the
+hover border. The page is also a keyboard field — `LauncherWindow::keyPressEvent` takes digits,
+Backspace and Escape (Escape only cancels a gate), so the keys never need focus to be typed into.
 
 **HUD:** 300x44 strip, bottom-centre: remaining minutes, a bar running down, Home. Faded to 55%
 opacity and woken to full by mouse-enter or a press; it fades again when the mouse leaves, and a
@@ -195,7 +214,13 @@ opacity left the strip solid for whole sessions on a 5-minute budget.
 **Add from Start Menu…** (a searchable, checkable list of the Start Menu "All apps" — desktop
 apps and Store games both; `installedApps()` in `policy.*`), Add (`*.exe`) / **Rename…** (sets
 `shownName`, pre-filled with `friendlyName()`) / Remove (confirm),
-PIN + confirm in setup, blank PIN in settings keeps the old one. The dialog keeps the plain system
+PIN + confirm in setup; outside setup the PIN box stays hidden behind **Change PIN…**, because
+getting in already took the PIN and the apps and budget need none — two empty password boxes in the
+form read as "type the PIN to change an app". Blank PIN keeps the old one. The four app buttons each
+carry a tooltip saying what they really do (two of them add, and *Rename…* is only the tile label);
+the app rows carry none — the exe path is for debugging, not for the parent. A parent dialog is
+always opened over the blank cream page (`showShield()` first), never over the keypad the parent
+just typed into. The dialog keeps the plain system
 font — it is for the parent, not the child.
 One honest line: "Kids Mode is a boundary, not a lock: an administrator can always remove it."
 
@@ -248,17 +273,28 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
   MCP tools so the kit stays consistent.
 - Installer: `powershell -File installer\build-installer.ps1` → `build\KidsMode-Setup.exe` —
   one offline exe (IFW = Qt Installer Framework, `E:\Qt\Tools\QtInstallerFramework\4.10`),
-  per-user install to `AppData\Local\Programs`,
-  Start Menu + Startup shortcuts, ships the Qt DLLs and the MSVC CRT so it works on any
+  per-user install to `AppData\Local\Programs`. A **Shortcuts** wizard page (after *Installation
+  Folder*) asks where to put the launchers: Start Menu always, Desktop ticked by default, Startup
+  clear by default — that box carries the red "off means no autostart" note, because ticking it is
+  what makes Kids Mode take over the child's sign-in. `@DesktopDir@` is used for the desktop entry,
+  so a OneDrive-redirected desktop still works. Ships the Qt DLLs and the MSVC CRT so it works on any
   Windows 10/11 x64 PC without admin. `installer/` holds the IFW config; the payload in
   `packages/com.kidsmode.app/data/` is generated — do not edit or commit it.
   `shortcut: IFW 4.10 quirks — no <AdminRequiredFor*> in config.xml (per-user target dir makes it
   moot); the component script must declare function Component() {} before overriding
   createOperations; <WizardStyle>Modern</WizardStyle> is required — the default wizard style paints
   the title-bar band dark with black title text in Windows dark mode (Qt renders it, QSS cannot
-  reach it).`
+  reach it); a custom page's .ui must also be listed under <UserInterfaces> in package.xml or
+  addWizardPage silently adds nothing, and its widgets are only reachable as
+  `gui.pageWidgetByObjectName("Dynamic" + <page name>)` — the bare name returns null; the page
+  script loads late (at component selection), so the page is missing from the sidebar on earlier
+  pages — that is normal.`
 - Test the installer headless: `KidsMode-Setup.exe install com.kidsmode.app --root <dir> --am
-  --confirm-command`, then `maintenancetool.exe purge --root <dir> --am --confirm-command`.
+  --confirm-command`, then `maintenancetool.exe purge --root <dir> --am --confirm-command`. That
+  path never shows the wizard, so it takes the script defaults (desktop yes, startup no).
+  `@StartMenuDir@` and `@DesktopDir@` ignore `--root` and touch the **real** user folders — the
+  test creates and removes real shortcuts. `--root` is refused in graphical mode, and the wizard
+  freezes if its stderr is a pipe nobody drains (`cmd /c setup.exe --verbose > log.txt 2>&1`).
 
 ## Testing
 
