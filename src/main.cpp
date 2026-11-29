@@ -13,11 +13,14 @@ int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("KidsMode"));
+    QApplication::setApplicationVersion(QStringLiteral(KIDSMODE_VERSION));
     // the bear icon is compiled into the exe (resources/app.rc); reuse it for the window
     QApplication::setWindowIcon(
         QFileIconProvider().icon(QFileInfo(QApplication::applicationFilePath())));
     installLogger();
-    qCInfo(kidsmode) << "starting" << QCoreApplication::applicationFilePath();
+    // the version goes in the log first: it is the one thing to ask a parent for
+    qCInfo(kidsmode) << "starting" << QCoreApplication::applicationVersion()
+                    << QCoreApplication::applicationFilePath();
 
     QLockFile lock(QDir::temp().filePath(QStringLiteral("KidsMode.lock")));
     lock.setStaleLockTime(30000);

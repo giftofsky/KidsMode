@@ -251,6 +251,13 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
 ```
 
 - `find_package(Qt6 6.8 REQUIRED COMPONENTS Core Network Widgets Test)`.
+- **One version: `project(KidsMode VERSION 0.4)` at the top of `CMakeLists.txt`.** It is the only
+  version in the repo: `configure_file` turns `resources/version.rc.in` into `version.rc` (file
+  properties → Properties ▸ Details) and `KIDSMODE_VERSION` into `QApplication::applicationVersion()`,
+  which the startup log line prints — the number to ask a parent for. `build-installer.ps1` reads
+  the number back out of the built exe. `VERSION 0.4` leaves `PROJECT_VERSION_PATCH` **empty**
+  (`FILEVERSION 0,4,,0` will not compile), so CMakeLists pads it to `0.4.0`; bump the number,
+  commit it, then release.
 - `KidsModeCore` is a static lib (no Widgets) so the tests stay headless. The `KidsMode` target
   is `qt_add_executable(... WIN32 ...)` — without `WIN32` every launch flashes a console.
 - `QPasswordDigestor` is in QtNetwork, so `KidsModeCore` links `Qt6::Network`. Nothing in the app
@@ -273,10 +280,12 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
   MCP tools so the kit stays consistent.
 - Installer: `powershell -File installer\build-installer.ps1` → `build\KidsMode-Setup.exe` —
   one offline exe (IFW = Qt Installer Framework, `E:\Qt\Tools\QtInstallerFramework\4.10`),
-  per-user install to `AppData\Local\Programs`. The **version follows the newest git tag** (`v0.4`
-  → `0.4.0`, rewritten into `config.xml` + `package.xml` at build time; `-Version x.y.z` overrides),
-  so the installer, the tag and the GitHub release never disagree — commit that metadata bump with
-  the release. A **Shortcuts** wizard page (after *Installation
+  per-user install to `AppData\Local\Programs`. The **version is read out of the built exe** (CMake
+  stamped it from `project(VERSION)`) and written into `config.xml` + `package.xml` at pack time, so
+  the installer can never advertise a version the binary does not carry — commit that metadata bump
+  with the release. The script also **refuses a stale exe**: the newest of `src/*`, `CMakeLists.txt`
+  and `resources/version.rc.in` has to predate it, which is how a stale binary ships silently.
+  A **Shortcuts** wizard page (after *Installation
   Folder*) asks where to put the launchers: Start Menu always, Desktop ticked by default, Startup
   clear by default — that box carries the red "off means no autostart" note, because ticking it is
   what makes Kids Mode take over the child's sign-in. `@DesktopDir@` is used for the desktop entry,
@@ -301,12 +310,14 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
 
 ## Releasing
 
-`powershell -File installer\release.ps1 -Tag v0.5 [-NotesFile notes.md]` does the whole thing in
-the one order that keeps the tag, the binary and the release page honest: clean tree → annotated
-tag → build (the installer's `<Version>` comes from that tag) → commit the metadata bump → push
-`main` + the tag → `gh release create <tag> build\KidsMode-Setup.exe --verify-tag`. `-DryRun`
-runs the checks and prints the plan instead. Never release from a dirty tree, and never tag after
-building: the tag has to point at the commit the exe was built from.
+Bump `project(KidsMode VERSION 0.5)` in `CMakeLists.txt`, commit it, then
+`powershell -File installer\release.ps1 [-NotesFile notes.md]` does the rest in the one order that
+keeps the version, the binary, the tag and the release page honest: clean tree → build (`<Version>`
+taken from the exe, stale exe refused) → commit the metadata bump → annotated tag `v0.5` at that
+commit → push `main` + the tag → `gh release create v0.5 build\KidsMode-Setup.exe --verify-tag`.
+The tag defaults to `v<project(VERSION)>`; `-Tag` that disagrees is refused, so a release cannot
+claim a number the code does not carry, and a tag GitHub already has is refused before anything is
+built. `-DryRun` runs every check and prints the plan. Never release from a dirty tree.
 
 - `gh` is installed by scoop. It is **not** logged in interactively: `gh auth login` rejects the
   token Git Credential Manager holds (missing `read:org`), so `release.ps1` hands that token to
@@ -316,7 +327,11 @@ building: the tag has to point at the commit the exe was built from.
   that file. The script prints the local SHA-256; compare it with the asset's `digest` from
   `gh release view <tag> --json assets`.
 - `--verify-tag` only proves the tag exists on GitHub, not that the exe came from it — the order
-  above plus the stale-exe check in `build-installer.ps1` are what keep the binary honest.
+  above, the stale-exe check in `build-installer.ps1`, and `release.ps1` comparing the exe's file
+  version with the tag before it pushes anything, are what keep the binary honest.
+- `docs/qt-installer-release-checklist.md` is the portable version of this section — every IFW and
+  PowerShell/GitHub trap hit here, written project-agnostic. Copy it plus the two scripts into a new
+  Qt repo; keep it updated when a new trap shows up.
 
 ## Testing
 

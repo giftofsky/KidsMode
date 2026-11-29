@@ -1,0 +1,166 @@
+# Qt offline installer + release checklist
+
+Portable notes for shipping a Windows Qt app as one offline `.exe` with the **Qt Installer
+Framework (IFW)**, then publishing it as a GitHub release. Written for IFW 4.10 / Qt 6 / MSVC on
+Windows, from a project where every one of these was hit for real. Copy this file (and the two
+scripts it mentions) into a new Qt repo and change the knobs in §2.
+
+## 1. Tooling
+
+| Need | Where |
+|---|---|
+| Qt kit (the one you build with) | `E:\Qt\<ver>\msvc2022_64` — `windeployqt.exe` lives in its `bin` |
+| IFW | `E:\Qt\Tools\QtInstallerFramework\<ver>\bin` — `binarycreator.exe`, `installerbase.exe` |
+| MSVC CRT | `C:\Program Files*\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\*\x64\Microsoft.VC143.CRT\*.dll` — not on every target PC, so ship it |
+| `git` | anywhere on PATH |
+| `gh` | optional but strongly preferred for releases (`scoop install gh`) |
+
+## 2. Repo layout and the knobs to change
+
+```
+installer/
+  config.xml                       global installer config
+  build-installer.ps1              stage + pack  -> build\<App>-Setup.exe
+  release.ps1                      version guard -> build -> tag -> push -> gh release
+  packages/<com.vendor.app>/
+    meta/package.xml               component metadata + script hooks
+    meta/installscript.qs          operations (shortcuts etc.) and custom pages
+    meta/<Page>.ui                 optional custom wizard page
+    data/                          GENERATED payload - never edit, never commit
+```
+
+Per project you only change: `<Name>/<Title>/<Publisher>/<TargetDir>/<StartMenuDir>` in
+`config.xml`, `<DisplayName>/<Description>/<Name>` in `package.xml`, the exe name in both scripts,
+the Qt + IFW paths, the `robocopy` payload target, and the repo slug in `release.ps1`.
+**Never write a version by hand:** `project(App VERSION 0.5)` in `CMakeLists.txt` is the only place
+the number exists. `resources/version.rc.in` is a `configure_file` template for the exe's file
+properties, and `<Version>` in both metadata files is rewritten at pack time from the built exe.
+`data/` and `build/` go in `.gitignore`.
+
+## 3. IFW gotchas (each cost real time)
+
+1. **A custom page's `.ui` must be listed under `<UserInterfaces>` in `package.xml`.** If it is
+   not, `installer.addWizardPage()` returns **true** and nothing appears. No warning, ever.
+2. **The page widget is named `"Dynamic" + <the name you passed>`.** Look it up as
+   `gui.pageWidgetByObjectName("DynamicMyWidget")`. The bare `"MyWidget"` returns `null` and, if
+   you null-check silently, the page renders but ignores every input.
+3. **Add pages from `component.loaded`**, not from the `Component()` constructor:
+   `component.loaded.connect(this, Component.prototype.addMyPage)`. Only the installer has a
+   wizard — guard with `if (!installer.isInstaller()) return;` so the maintenance tool stays sane.
+4. **The component script loads late** (when the wizard reaches component selection), so a page
+   you add is missing from the sidebar on earlier pages. Normal, not a bug.
+5. **`createOperations()` must call `component.createOperations()` first**, and the file must
+   declare `function Component() {}` before you override anything.
+6. **Read the user's choices in `createOperations()`**, via `installer.value(...)` — that runs
+   after the wizard finishes. Set the non-interactive defaults in `Component()` with
+   `installer.setValue(...)`, because a headless install never shows a page at all.
+7. **`<WizardStyle>Modern</WizardStyle>`.** Without it the default wizard style paints the
+   title-bar band dark with black title text in Windows dark mode. Qt draws it; QSS cannot reach
+   it. The page body follows the Windows theme, so pick note colours that read on light *and*
+   dark (mid-tones, roughly 4:1 on both).
+8. **No `<AdminRequiredFor*>` in `config.xml`** if you install per-user (`@HomeDir@/AppData/…`).
+   It contradicts the per-user target and the wizard complains for no reason.
+9. **Use the predefined variables, not hand-built paths**: `@HomeDir@`, `@TargetDir@`,
+   `@StartMenuDir@` (the Start Menu group from `config.xml`, Windows only), `@DesktopDir@` ("the
+   directory that contains the user's desktop" — so it follows a OneDrive-redirected desktop),
+   `@ApplicationsDir@` / `@ApplicationsDirUser@`, `@RootDir@`, plus `@ProductName@` and
+   `@ProductVersion@` from `config.xml`. There is no `@AppDir@`. Hardcoding `%USERPROFILE%\Desktop`
+   breaks on redirected folders.
+10. **`CreateShortcut` operations are undone automatically** by uninstall/purge — you do not write
+    removal code. Verify by purging and checking the files are gone.
+11. **`binarycreator` fails with no useful message if the output `.exe` is running** (or was
+    launched moments ago). Kill any running copy of the setup exe before packing.
+12. **`windeployqt` flags**: `--release --no-translations --no-system-d3d-compiler
+    --no-opengl-sw`. The dxcompiler/dxil and "Cannot find Visual Studio installation" warnings it
+    prints are harmless.
+13. **`QFont::setPixelSize: Pixel size <= 0` in the installer log** comes from the Qt platform
+    plugin, not from your scripts. Ignore it.
+14. **One version, written once in `CMakeLists.txt`.** `project(App VERSION 0.5)` is the only
+    number anyone types: `configure_file` stamps it into a `VERSIONINFO` `.rc` (file properties)
+    and into a compile definition for `QApplication::applicationVersion()` (log line), and the pack
+    script reads it back out of the built exe for `<Version>`. Everything else is derived, so
+    nothing can drift. `<Version>` must be dotted numeric (`0.5.0`), and IFW *compares* versions:
+    shipping `0.5.0` after `1.0.0` reads as a downgrade the moment you add an update repository
+    (`repogen`), so keep the scheme monotonic.
+15. **`project(App VERSION 0.5)` leaves `PROJECT_VERSION_PATCH` empty.** A `.rc` template that
+    substitutes it yields `FILEVERSION 0,5,,0` and rc.exe refuses to compile it. Pad in CMake
+    (`0.5` → `0.5.0`) before substituting.
+16. **A `.rc` that only contains `ICON` gives the exe no version resource at all**: `FileVersion`
+    and `ProductVersion` come back as empty strings, Properties ▸ Details is blank, and there is no
+    build number to ask a reporter for. Check it on every release:
+    `(Get-Item build\App.exe).VersionInfo.FileVersion`.
+
+## 4. Releasing — the order is the whole point
+
+The version, the binary, the tag and the release page must agree. That is only true in this order:
+
+```powershell
+# 0. bump project(App VERSION 0.5) in CMakeLists.txt and commit it; tests green
+powershell -File installer\build-installer.ps1      # 1. refuses a stale exe, <Version> from the exe
+git add installer/config.xml installer/packages/*/meta/package.xml
+git commit -m "Installer: version 0.5.0"             # 2. the derived bump goes in the repo
+git tag -a v0.5 -m "App v0.5"                        # 3. tag the commit this build came from
+git push origin main && git push origin v0.5         # 4. tag must be on GitHub before the release
+gh release create v0.5 build\App-Setup.exe --repo <owner>/<repo> --verify-tag --title v0.5 --notes-file notes.md
+```
+
+- **Build before tagging**, and compare the exe's `FileVersion` with the tag before pushing
+  anything. The tag then points at a tree that reproduces the artifact exactly.
+- **Push the tag before `gh release create`.** Without a pushed tag, GitHub happily invents one at
+  the current tip — so the release would claim a commit newer than the binary. `--verify-tag`
+  refuses that. It proves the tag *exists*, not that the exe came from it: the order above, the
+  stale-exe check and the file-version comparison are what keep the binary honest.
+- **Name the asset exactly what the README links to** (e.g. `App-Setup.exe`), since the docs point
+  at *latest release*.
+- Refuse to run the flow on a dirty tree; refuse a tag that does not match the declared version.
+
+## 5. Verify a release, every time
+
+```powershell
+Get-FileHash build\App-Setup.exe -Algorithm SHA256            # local
+gh release view v0.5 --json assets --jq '.assets[].digest'    # remote: sha256:...
+Invoke-WebRequest <browser_download_url> -Method Head -UseBasicParsing   # HTTP 200 + byte count
+```
+
+The digests must match. That single check catches "uploaded the wrong build".
+
+## 6. Testing the installer without a mouse
+
+```powershell
+build\App-Setup.exe install com.vendor.app --root <temp> --am --confirm-command
+<temp>\maintenancetool.exe purge --root <temp> --am --confirm-command
+```
+
+- **`--root` is rejected in graphical mode** — a GUI run installs for real.
+- **`@DesktopDir@` and `@StartMenuDir@` ignore `--root`** and touch the *real* user folders, so a
+  headless test creates and removes real shortcuts. Expect that; clean up after.
+- **The wizard freezes if its stderr is a pipe nobody drains.** Capture output with
+  `cmd /c App-Setup.exe --verbose > log.txt 2>&1` (file redirection never blocks), never
+  `Start-Process -RedirectStandardError`.
+- A headless run never shows custom pages, so it exercises the `installer.setValue` defaults only.
+- Script `console.log()` output lands in `<install>\InstallationLog.txt` — that is where to print
+  debug values from `installscript.qs`.
+
+## 7. PowerShell and GitHub CLI traps
+
+| Symptom | Cause → fix |
+|---|---|
+| GitHub API 422 "For 'properties/body' … is not a string" | `Get-Content -Raw` gives an object with note properties → use `[IO.File]::ReadAllText($p, [Text.Encoding]::UTF8)` |
+| Em-dashes/… turn into `?` in the release body | PowerShell 5.1 reads UTF-8 as ANSI → same fix, explicit UTF-8 |
+| Script dies on `gh auth status` "not logged in" | native stderr + `$ErrorActionPreference = 'Stop'` = terminating error → wrap the probe in `try { } catch { $false }` |
+| `Invoke-WebRequest` fails in a script/non-interactive shell | add `-UseBasicParsing` |
+| `git push` prints a red `NativeCommandError` but worked | git writes progress to stderr; trust `$LASTEXITCODE` and `git status -sb`, not colour |
+| `gh auth login --with-token` → "missing required scope 'read:org'" | the token Git Credential Manager holds lacks that scope → set `$env:GH_TOKEN` for the child process (nothing written to disk), or log in once with `gh auth login --web` |
+| Ternary `? :` is a syntax error | Windows PowerShell 5.1 has none; use `if`/`$(if () {} else {})` |
+
+## 8. What the two scripts guarantee
+
+`build-installer.ps1`: refuses a missing **or stale** exe (the newest of `src\*.{cpp,h}`,
+`CMakeLists.txt` and the version template must predate it — otherwise a stale binary ships
+silently), reads `<Version>` out of the exe's file properties, stages exe + Qt DLLs + CRT, mirrors
+into `data/`, packs `--offline-only` from `installerbase.exe`.
+`release.ps1`: refuses a tag that disagrees with `project(VERSION)`, enforces §4's order, compares
+the built exe's `FileVersion` with the tag before pushing, reuses the git credential for `gh`, and
+`-DryRun` runs every check while changing nothing — use it to confirm the plan before publishing.
+Native commands (`git`, `gh`) are run through one helper that sets `$ErrorActionPreference` to
+`Continue` locally and throws only on a non-zero `$LASTEXITCODE`.
