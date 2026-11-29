@@ -6,4 +6,7 @@
     <ReleaseDate>2026-11-25</ReleaseDate>
     <Default>true</Default>
     <Script>installscript.qs</Script>
+    <UserInterfaces>
+        <UserInterface>ShortcutsWidget.ui</UserInterface>
+    </UserInterfaces>
 </Package>
