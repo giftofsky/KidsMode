@@ -38,7 +38,7 @@ SettingsDialog::SettingsDialog(const Policy &policy, bool setupMode, QWidget *pa
     auto *intro = new QLabel(setupMode
                                  ? tr("Choose a PIN, a daily limit and the apps your child may open.\n"
                                       "Run this while logged in as the child.")
-                                 : tr("Changes take effect immediately."),
+                                 : tr("Changes are applied when you press OK."),
                              this);
     intro->setWordWrap(true);
     layout->addWidget(intro);
@@ -63,6 +63,14 @@ SettingsDialog::SettingsDialog(const Policy &policy, bool setupMode, QWidget *pa
     auto *add = new QPushButton(tr("Add app..."), appsGroup);
     auto *rename = new QPushButton(tr("Rename..."), appsGroup);
     auto *remove = new QPushButton(tr("Remove"), appsGroup);
+    // The four buttons look alike and two of them add, so each one says what it really does.
+    addInstalled->setToolTip(tr("Pick from the apps in the Windows Start Menu, Store games "
+                                "included. Nothing is installed or removed on this PC."));
+    add->setToolTip(tr("Choose a program file (.exe) yourself, for a game or tool that is not "
+                       "listed in the Start Menu."));
+    rename->setToolTip(tr("Change only the name on the tile your child sees. The app itself and "
+                          "the Windows Start Menu keep their own names."));
+    remove->setToolTip(tr("Take the app out of Kids Mode. It stays installed on this PC."));
     appButtons->addWidget(addInstalled);
     appButtons->addWidget(add);
     appButtons->addWidget(rename);
@@ -87,15 +95,34 @@ SettingsDialog::SettingsDialog(const Policy &policy, bool setupMode, QWidget *pa
         field->setEchoMode(QLineEdit::Password);
         field->setMaximumWidth(120);
     }
-    // a saved PIN is only stored hashed, so show dots as a hint instead of the real digits
-    m_pin->setPlaceholderText(!setupMode && policy.hasPin() ? QStringLiteral("\u2022\u2022\u2022\u2022")
+    // A saved PIN is only stored hashed; blank keeps it. The hint is text, not four dots:
+    // password echo makes dots read as an entry the parent never typed, and a tooltip needs
+    // a mouse.
+    m_pin->setPlaceholderText(!setupMode && policy.hasPin() ? tr("blank = keep")
                                                             : tr("4 digits"));
     if (!setupMode && policy.hasPin())
         m_pin->setToolTip(tr("Leave blank to keep the current PIN"));
     m_pinConfirm->setPlaceholderText(tr("Repeat"));
     pinLayout->addRow(tr("PIN:"), m_pin);
     pinLayout->addRow(tr("Repeat:"), m_pinConfirm);
-    layout->addWidget(pinGroup);
+
+    if (setupMode || !policy.hasPin()) {
+        layout->addWidget(pinGroup);
+    } else {
+        // Getting in here already took the PIN, so two empty password boxes in the middle of the
+        // form read as a second password to type before an app may be changed. They are only for
+        // choosing a new PIN, so they stay out of the way until someone asks for that.
+        auto *changePin = new QPushButton(tr("Change PIN..."), this);
+        changePin->setToolTip(tr("You do not need the PIN to change the apps or the time limit. "
+                                 "This is only if you want a new PIN."));
+        layout->addWidget(changePin, 0, Qt::AlignLeft);
+        layout->addWidget(pinGroup);
+        pinGroup->hide();
+        connect(changePin, &QPushButton::clicked, pinGroup, [pinGroup, changePin] {
+            changePin->hide();
+            pinGroup->show();
+        });
+    }
 
     auto *honesty = new QLabel(tr("Kids Mode is a boundary, not a lock: an administrator can "
                                   "always remove it."),
@@ -115,15 +142,10 @@ SettingsDialog::SettingsDialog(const Policy &policy, bool setupMode, QWidget *pa
 void SettingsDialog::syncAppsToList()
 {
     m_apps->clear();
-    for (const AppTile &tile : m_policy.apps) {
-        auto *item = new QListWidgetItem(appIcon(tile), tile.label(), m_apps);
-        const QString target = tile.args.isEmpty()
-            ? tile.exePath
-            : tile.exePath + QLatin1Char(' ') + tile.args;
-        // A shortened label hides the Windows name, so keep it reachable in the tooltip.
-        item->setToolTip(tile.label() == tile.name ? target
-                                                   : tr("%1\n%2").arg(tile.name, target));
-    }
+    for (const AppTile &tile : m_policy.apps)
+        new QListWidgetItem(appIcon(tile), tile.label(), m_apps);
+    // No per-app tooltip: the exe path is for debugging, not for choosing, and the Start Menu
+    // does not show it either. The kid tile keeps the real name in its tooltip.
 }
 
 void SettingsDialog::addApp()

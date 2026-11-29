@@ -22,12 +22,14 @@ public:
     bool start();
 
 private:
-    enum class State { Launcher, AppRunning, Locked, Settings };
+    enum class State { Launcher, AppRunning, Locked, Settings, ParentGate };
 
     void enterLauncher();
     void enterLocked();
     bool showSetup();
-    void showSettings();
+    void showParentGate();
+    void openSettingsDialog();
+    void onLockSettingsRequested();
     void requestApp(const AppTile &tile);
     void onChildFinished();
     void onChildError(QProcess::ProcessError error);

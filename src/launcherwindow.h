@@ -8,6 +8,7 @@
 class QGridLayout;
 class QLabel;
 class QProgressBar;
+class QPushButton;
 class QStackedWidget;
 
 class LauncherWindow : public QWidget
@@ -21,6 +22,7 @@ public:
 
     void showTiles();
     void showLock();
+    void showParentGate();
     void showShield();
     void showParentChoices();
     void showPinError(const QString &message);
@@ -31,7 +33,9 @@ public:
 signals:
     void appRequested(const AppTile &tile);
     void parentRequested();
+    void parentGateCancelled();
     void pinSubmitted(const QString &pin);
+    void settingsRequested();
     void addTimeRequested();
     void quitRequested();
 
@@ -39,11 +43,13 @@ protected:
     bool event(QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
 
 private:
     void buildTilesPage();
     void buildLockPage();
     void buildShieldPage();
+    void showKeypad();
     void appendPinDigit(const QString &digit);
     void updateDots();
     void applyTopmost();
@@ -54,7 +60,13 @@ private:
     QProgressBar *m_timeBar = nullptr;
     QLabel *m_pinDots = nullptr;
     QLabel *m_pinMessage = nullptr;
+    QLabel *m_lockTitle = nullptr;
+    QLabel *m_lockSubtitle = nullptr;
+    QPushButton *m_gateCancel = nullptr;   // keypad page, gate only
+    QPushButton *m_parentCancel = nullptr; // choices page, gate only
+    QPushButton *m_topUp = nullptr;        // choices page, lock screen only
     QString m_pin;
+    bool m_gateMode = false;
     bool m_assertFocus = false;
     bool m_lowTime = false;
     bool m_topmost = false;

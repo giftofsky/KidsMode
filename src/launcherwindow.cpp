@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QProgressBar>
@@ -86,11 +87,14 @@ QPushButton *keypadButton(const QString &text, QWidget *parent)
     auto *button = new QPushButton(text, parent);
     button->setFixedSize(92, 68);
     button->setCursor(Qt::PointingHandCursor);
+    // No focus ring and no pressed state: a key that lights up tells anyone watching which digit
+    // was pressed, which is the one thing a PIN screen must not do. A mouse still gets the usual
+    // hover outline, and the keyboard path (see keyPressEvent) needs no key focus at all.
+    button->setFocusPolicy(Qt::NoFocus);
     button->setStyleSheet(QStringLiteral(
         "QPushButton{background:#fffaf0;border:2px solid #e6dccb;border-radius:16px;"
-        "font-size:24px;color:#4a3f35;}"
-        "QPushButton:pressed{background:#f3ead9;}"
-        "QPushButton:focus{border-color:#c9a227;}"));
+        "font-size:24px;color:#4a3f35;outline:none;}"
+        "QPushButton:hover{border-color:#c9a227;}"));
     return button;
 }
 
@@ -251,11 +255,13 @@ void LauncherWindow::buildLockPage()
     title->setAlignment(Qt::AlignCenter);
     title->setStyleSheet(QStringLiteral("font-size:46px;font-weight:700;color:#c47a1a;"));
     layout->addWidget(title);
+    m_lockTitle = title;
 
     auto *subtitle = new QLabel(tr("Ask a grown-up to unlock."), pinPage);
     subtitle->setAlignment(Qt::AlignCenter);
     subtitle->setStyleSheet(QStringLiteral("font-size:20px;color:#6b5f52;"));
     layout->addWidget(subtitle);
+    m_lockSubtitle = subtitle;
 
     m_pinDots = new QLabel(pinPage);
     m_pinDots->setAlignment(Qt::AlignCenter);
@@ -297,6 +303,19 @@ void LauncherWindow::buildLockPage()
     keypad->addWidget(back, 3, 2);
 
     layout->addLayout(keypad);
+
+    // Only a gate opened from the launcher has a way back: on the lock screen "Cancel" could
+    // only return to being locked, so it stays hidden there.
+    m_gateCancel = new QPushButton(tr("Cancel"), pinPage);
+    m_gateCancel->setFixedSize(132, 40);
+    m_gateCancel->setCursor(Qt::PointingHandCursor);
+    m_gateCancel->setStyleSheet(QStringLiteral(
+        "QPushButton{background:transparent;color:#7a6f63;border:0;font-size:15px;}"
+        "QPushButton:pressed{color:#4a3f35;}"));
+    connect(m_gateCancel, &QPushButton::clicked, this, &LauncherWindow::parentGateCancelled);
+    m_gateCancel->hide();
+    layout->addWidget(m_gateCancel, 0, Qt::AlignHCenter);
+
     layout->addStretch();
     m_lockPages->addWidget(pinPage);
 
@@ -311,25 +330,44 @@ void LauncherWindow::buildLockPage()
     parentTitle->setStyleSheet(QStringLiteral("font-size:38px;font-weight:700;color:#4a3f35;"));
     parentLayout->addWidget(parentTitle);
 
-    auto *add = new QPushButton(tr("Add 15 minutes"), parentPage);
-    add->setFixedSize(340, 76);
-    add->setCursor(Qt::PointingHandCursor);
-    add->setStyleSheet(QStringLiteral(
+    m_topUp = new QPushButton(tr("Add 15 minutes"), parentPage);
+    m_topUp->setFixedSize(340, 76);
+    m_topUp->setCursor(Qt::PointingHandCursor);
+    m_topUp->setStyleSheet(QStringLiteral(
         "QPushButton{background:#6fae7c;color:#ffffff;border:0;border-radius:20px;"
         "font-size:22px;font-weight:600;}"
         "QPushButton:pressed{background:#5f9c6c;}"));
-    connect(add, &QPushButton::clicked, this, &LauncherWindow::addTimeRequested);
-    parentLayout->addWidget(add, 0, Qt::AlignCenter);
+    connect(m_topUp, &QPushButton::clicked, this, &LauncherWindow::addTimeRequested);
+    parentLayout->addWidget(m_topUp, 0, Qt::AlignCenter);
+
+    const QString secondary = QStringLiteral(
+        "QPushButton{background:#efe6d5;color:#4a3f35;border:2px solid #e6dccb;"
+        "border-radius:20px;font-size:20px;}"
+        "QPushButton:hover{border-color:#c9a227;}"
+        "QPushButton:pressed{background:#e6dccb;}");
+
+    auto *settings = new QPushButton(tr("Settings..."), parentPage);
+    settings->setFixedSize(340, 64);
+    settings->setCursor(Qt::PointingHandCursor);
+    settings->setStyleSheet(secondary);
+    connect(settings, &QPushButton::clicked, this, &LauncherWindow::settingsRequested);
+    parentLayout->addWidget(settings, 0, Qt::AlignCenter);
 
     auto *quit = new QPushButton(tr("Quit Kids Mode"), parentPage);
     quit->setFixedSize(340, 64);
     quit->setCursor(Qt::PointingHandCursor);
-    quit->setStyleSheet(QStringLiteral(
-        "QPushButton{background:#efe6d5;color:#4a3f35;border:2px solid #e6dccb;"
-        "border-radius:20px;font-size:20px;}"
-        "QPushButton:pressed{background:#e6dccb;}"));
+    quit->setStyleSheet(secondary);
     connect(quit, &QPushButton::clicked, this, &LauncherWindow::quitRequested);
     parentLayout->addWidget(quit, 0, Qt::AlignCenter);
+
+    // Only the launcher's Parent gate can be backed out of; on the lock screen there is nothing
+    // to go back to but being locked.
+    m_parentCancel = new QPushButton(tr("Cancel"), parentPage);
+    m_parentCancel->setFixedSize(340, 64);
+    m_parentCancel->setCursor(Qt::PointingHandCursor);
+    m_parentCancel->setStyleSheet(secondary);
+    connect(m_parentCancel, &QPushButton::clicked, this, &LauncherWindow::parentGateCancelled);
+    parentLayout->addWidget(m_parentCancel, 0, Qt::AlignCenter);
     parentLayout->addStretch();
 
     m_lockPages->addWidget(parentPage);
@@ -410,11 +448,61 @@ void LauncherWindow::showTiles()
 
 void LauncherWindow::showLock()
 {
+    m_gateMode = false;
+    m_lockTitle->setText(tr("Time's up!"));
+    m_lockSubtitle->setText(tr("Ask a grown-up to unlock."));
+    m_gateCancel->hide();
+    showKeypad();
+}
+
+// The same keypad the lock screen uses: a parent on a touchscreen gets finger-sized keys
+// instead of a native text box that needs a keyboard.
+void LauncherWindow::showParentGate()
+{
+    m_gateMode = true;
+    m_lockTitle->setText(tr("Parent"));
+    m_lockSubtitle->setText(tr("Enter your PIN."));
+    m_gateCancel->show();
+    showKeypad();
+}
+
+void LauncherWindow::showKeypad()
+{
     m_pin.clear();
     m_pinMessage->clear();
     updateDots();
     m_lockPages->setCurrentIndex(0);
     m_pages->setCurrentIndex(1);
+    setFocus(Qt::OtherFocusReason); // the keys take no focus, so typed digits land here
+}
+
+// The keypad is also a keyboard field: digits type, Backspace deletes, Escape cancels a gate.
+// Nothing on this page has focus, so no key a child taps is ever highlighted.
+void LauncherWindow::keyPressEvent(QKeyEvent *event)
+{
+    if (m_pages->currentIndex() != 1) // not the lock/gate stack
+        return QWidget::keyPressEvent(event);
+
+    // Escape backs out of a gate from either of its pages, like Cancel.
+    if (event->key() == Qt::Key_Escape) {
+        if (m_gateMode)
+            emit parentGateCancelled();
+        return;
+    }
+    if (m_lockPages->currentIndex() != 0) // the choices page takes no other keys
+        return;
+
+    if (event->key() == Qt::Key_Backspace) {
+        m_pin.chop(1);
+        updateDots();
+        return;
+    }
+    const QString text = event->text();
+    if (text.size() == 1 && text.at(0).isDigit()) {
+        appendPinDigit(text);
+        return;
+    }
+    QWidget::keyPressEvent(event);
 }
 
 // The launcher never leaves the screen: while an app runs, or a parent dialog is open,
@@ -426,7 +514,11 @@ void LauncherWindow::showShield()
 
 void LauncherWindow::showParentChoices()
 {
+    // One parent menu for both doors: a gate has no top-up (time is left) and can be cancelled.
+    m_topUp->setVisible(!m_gateMode);
+    m_parentCancel->setVisible(m_gateMode);
     m_lockPages->setCurrentIndex(1);
+    setFocus(Qt::OtherFocusReason); // so Escape cancels a gate from here too
 }
 
 void LauncherWindow::showPinError(const QString &message)

@@ -4,8 +4,6 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
-#include <QInputDialog>
-#include <QLineEdit>
 #include <QMessageBox>
 #include <QPair>
 #include <QPushButton>
@@ -191,8 +189,14 @@ SessionController::SessionController(LauncherWindow *launcher, HudWindow *hud, Q
     , m_timer(new SessionTimer(SessionTimer::Clock(), this))
 {
     connect(m_launcher, &LauncherWindow::appRequested, this, &SessionController::requestApp);
-    connect(m_launcher, &LauncherWindow::parentRequested, this, &SessionController::showSettings);
+    connect(m_launcher, &LauncherWindow::parentRequested, this, &SessionController::showParentGate);
+    connect(m_launcher, &LauncherWindow::parentGateCancelled, this, [this] {
+        if (m_state == State::ParentGate)
+            enterLauncher();
+    });
     connect(m_launcher, &LauncherWindow::pinSubmitted, this, &SessionController::onPinSubmitted);
+    connect(m_launcher, &LauncherWindow::settingsRequested, this,
+            &SessionController::onLockSettingsRequested);
     connect(m_launcher, &LauncherWindow::addTimeRequested, this, &SessionController::addTime);
     connect(m_launcher, &LauncherWindow::quitRequested, this, [this] {
         qCInfo(kidsmode) << "quit requested";
@@ -320,8 +324,9 @@ void SessionController::enterLauncher()
 void SessionController::enterLocked()
 {
     // The kid may be mid-game. Hide the app rather than kill it: "+15 minutes" then continues the
-    // same session, where a relaunch would have thrown the progress away.
-    const bool kept = m_state == State::AppRunning && suspendChild();
+    // same session, where a relaunch would have thrown the progress away. A hidden app stays
+    // hidden through a Settings detour too (m_suspended).
+    const bool kept = (m_state == State::AppRunning || m_suspended) && suspendChild();
 
     m_state = State::Locked;
     m_timer->setRunning(false);
@@ -610,6 +615,7 @@ void SessionController::enforceZOrder()
         break;
     case State::Launcher:
     case State::Locked:
+    case State::ParentGate: // the keypad is our screen too, so it must survive Win+D
         enforceLauncherOnScreen();
         break;
     case State::Settings:
@@ -729,7 +735,7 @@ void SessionController::goHome()
 
 void SessionController::onPinSubmitted(const QString &pin)
 {
-    if (m_state != State::Locked)
+    if (m_state != State::Locked && m_state != State::ParentGate)
         return;
 
     const qint64 now = QDateTime::currentSecsSinceEpoch();
@@ -743,7 +749,7 @@ void SessionController::onPinSubmitted(const QString &pin)
         m_usage.failedPins = 0;
         m_usage.failedPinUntilEpoch = 0;
         save();
-        m_launcher->showParentChoices();
+        m_launcher->showParentChoices(); // the same page through either door; a gate has no top-up
         return;
     }
 
@@ -779,73 +785,40 @@ void SessionController::addTime()
     enterLauncher();
 }
 
-void SessionController::showSettings()
+// The launcher's Parent button: the same touch keypad as the lock screen, so a parent never
+// needs a keyboard to open Settings on a touchscreen machine.
+void SessionController::showParentGate()
 {
     if (m_state != State::Launcher)
         return;
 
+    m_state = State::ParentGate;
+    m_timer->setRunning(false);
+    m_launcher->showParentGate();
+    m_launcher->setTopmost(true);
+    m_launcher->setAssertFocus(true);
+}
+
+void SessionController::onLockSettingsRequested()
+{
+    // Reached from the lock screen's parent page and from the launcher's Parent gate.
+    if (m_state != State::Locked && m_state != State::ParentGate)
+        return;
+    openSettingsDialog();
+    enterLauncher(); // re-locks while the day is still spent
+}
+
+// Cream shield and no topmost while the dialog is up: the dialog owns the native file picker,
+// which would land behind a topmost dialog.
+void SessionController::openSettingsDialog()
+{
     m_state = State::Settings;
     m_timer->setRunning(false);
     m_launcher->setAssertFocus(false);
-    m_launcher->showShield(); // cream first, so the z-order change below has nothing to expose
+    m_launcher->showShield();
     m_launcher->setTopmost(false);
     m_launcher->showFullScreen();
 
-    const qint64 now = QDateTime::currentSecsSinceEpoch();
-    if (m_usage.isLockedOutAt(now)) {
-        enterLauncher();
-        return;
-    }
-
-    QInputDialog pinBox;
-    pinBox.setWindowTitle(tr("Parent"));
-    pinBox.setLabelText(tr("PIN:"));
-    pinBox.setTextEchoMode(QLineEdit::Password);
-    onTop(&pinBox);
-    if (pinBox.exec() != QDialog::Accepted) {
-        enterLauncher();
-        return;
-    }
-    const QString pin = pinBox.textValue();
-
-    if (!Pin::verify(pin, m_policy.pinSalt, m_policy.pinHash, m_policy.pinIterations)) {
-        ++m_usage.failedPins;
-        const int lockout = Pin::lockoutSecondsAfterFailure(m_usage.failedPins);
-        if (lockout > 0)
-            m_usage.failedPinUntilEpoch = now + lockout;
-        save();
-        warn(nullptr, tr("Parent"), tr("Wrong PIN."));
-        enterLauncher();
-        return;
-    }
-
-    m_usage.failedPins = 0;
-    m_usage.failedPinUntilEpoch = 0;
-    save();
-
-    QMessageBox choice(QMessageBox::Question, tr("Parent"), tr("What would you like to do?"),
-                       QMessageBox::NoButton, nullptr);
-    QPushButton *settings = choice.addButton(tr("Settings..."), QMessageBox::AcceptRole);
-    QPushButton *quit = choice.addButton(tr("Quit Kids Mode"), QMessageBox::DestructiveRole);
-    choice.addButton(QMessageBox::Cancel);
-    onTop(&choice);
-    choice.exec();
-    qCInfo(kidsmode) << "parent choice"
-                     << (choice.clickedButton() == quit        ? "quit"
-                         : choice.clickedButton() == settings  ? "settings"
-                                                               : "cancel");
-
-    if (choice.clickedButton() == quit) {
-        save();
-        QTimer::singleShot(0, qApp, [] { qApp->exit(0); }); // deferred, see quitRequested
-        return;
-    }
-    if (choice.clickedButton() != settings) {
-        enterLauncher();
-        return;
-    }
-
-    // Not onTop: this dialog owns the native file picker, which would land behind it.
     SettingsDialog dialog(m_policy, false);
     if (dialog.exec() == QDialog::Accepted) {
         m_policy = dialog.policy();
@@ -854,7 +827,6 @@ void SessionController::showSettings()
         m_launcher->setApps(m_policy.apps);
         m_timer->setBudgetSeconds(totalBudget());
     }
-    enterLauncher();
 }
 
 void SessionController::save()
