@@ -92,6 +92,36 @@ properties, and `<Version>` in both metadata files is rewritten at pack time fro
     and `ProductVersion` come back as empty strings, Properties ▸ Details is blank, and there is no
     build number to ask a reporter for. Check it on every release:
     `(Get-Item build\App.exe).VersionInfo.FileVersion`.
+17. **The setup `.exe`'s own icon is `<InstallerApplicationIcon>`, and its value has no extension.**
+    `app.ico` silently does nothing; `app` works. Verify by comparing icons, not by trusting the
+    build: `ExtractAssociatedIcon` on your setup exe must differ from the one on `installerbase.exe`.
+18. **`<InstallerWindowIcon>` needs a PNG**, not the `.ico` — IFW's own binary may not ship the ICO
+    image plugin. Config-referenced filenames must be unique, so the same artwork used in two places
+    is two files on disk (here `app.ico` + `windowicon.png` + `logo.png`).
+19. **No `<Banner>` with `Modern` style.** QWizard paints the page title *over* the banner, in the
+    theme's text colour, so a light strip turns unreadable when Windows is in dark mode. `<Logo>`
+    (drawn top-right of the header band) is the safe place for artwork.
+20. **IFW's own first page (Introduction) is only reachable from a control script** —
+    `<ControlScript>` in `config.xml`. A component script is too late: `setDefaultPageVisible(
+    QInstaller.Introduction, false)` has no effect and `addWizardPage(..., QInstaller.Introduction)`
+    returns false. In the control script:
+    `Controller.prototype.IntroductionPageCallback = function () { var p = gui.currentPageWidget();
+    p.title = "Welcome"; p.MessageLabel.setText("<html>…</html>") }`.
+21. **A control script runs in QJSEngine and has no `QInstaller` object.** Reading
+    `QInstaller.Introduction` there throws — and the symptom is not an error dialog, it is a wizard
+    that opens with an **empty component list** (space required falls to the installer's own size).
+    Name the file `.js` and keep it to `function Controller() {}` plus
+    `Controller.prototype.<PageName>Callback`.
+22. **`addWizardPage` inserts *before* the page it is given.** To land after page X, name page X's
+    successor.
+23. **`<WizardShowPageList>false</WizardShowPageList>`** for a one-component product: the sidebar
+    also lists pages this install never shows. And **`<WizardDefaultHeight>` may need raising** —
+    IFW's default clips a first page with more than two paragraphs (the text is there, just cut off).
+24. **A custom page is titled by the widget's `windowTitle` and nothing else.** There is no
+    `windowSubTitle` or `windowText` property on the page object; assigning one is ignored.
+25. **`--verbose` output is block-buffered when redirected**, so killing the wizard loses most of
+    the log. To debug a script, put a temporary `QMessageBox.information("dbg","dbg","x=" + ok)` in
+    it and screenshot the dialog; remove it once the answer is known.
 
 ## 4. Releasing — the order is the whole point
 
@@ -143,6 +173,16 @@ build\App-Setup.exe install com.vendor.app --root <temp> --am --confirm-command
 - A headless run never shows custom pages, so it exercises the `installer.setValue` defaults only.
 - Script `console.log()` output lands in `<install>\InstallationLog.txt` — that is where to print
   debug values from `installscript.qs`.
+- **To check the pages themselves, drive the wizard.** `agent-desktop snapshot --app App-Setup.exe`
+  returns a tree whose nodes carry a `ref_id`; `agent-desktop click <ref_id>` then presses that
+  button through the accessibility API (the `click` command takes **no** `--app`, and `--headed`
+  fails on this with *"Target window did not become foreground"*).
+  `agent-desktop screenshot <file.png> --app App-Setup.exe` captures the window. Snapshot → click →
+  screenshot, once per page, is a full visual regression pass with no mouse.
+- **Hiding or re-ordering a default page is invisible to a headless run** — verify it in the walk
+  above. A page that silently does nothing is a script error with no message: print the return value
+  of `addWizardPage` / `setDefaultPageVisible` with a temporary `QMessageBox` (gotcha 25) instead of
+  re-reading the script.
 
 ## 7. PowerShell and GitHub CLI traps
 

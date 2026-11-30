@@ -5,6 +5,19 @@
     <Title>Kids Mode</Title>
     <Publisher>Kids Mode</Publisher>
     <WizardStyle>Modern</WizardStyle>
+    <!-- One component: the page list only adds noise, and it lists pages this install never shows. -->
+    <WizardShowPageList>false</WizardShowPageList>
+    <!-- IFW's default is shorter than the welcome text on the first page, which then clips it. -->
+    <WizardDefaultHeight>560</WizardDefaultHeight>
+    <!-- The bear in three places: the setup .exe icon, the wizard title bar, and the top-right of
+         every page header. Both PNGs are made by installer\make-assets.ps1 from
+         resources/app-icon.png. No <Banner>: Modern style paints the page title over the banner in
+         the theme's text colour, which is unreadable on a light strip when Windows is in dark mode. -->
+    <InstallerApplicationIcon>app</InstallerApplicationIcon>
+    <InstallerWindowIcon>windowicon.png</InstallerWindowIcon>
+    <Logo>logo.png</Logo>
+    <!-- Rewrites IFW's one-sentence first page; it cannot be touched from the component script. -->
+    <ControlScript>controlscript.js</ControlScript>
     <!-- Per-user install: the parent runs this while logged in as the child, unelevated. -->
     <TargetDir>@HomeDir@/AppData/Local/Programs/KidsMode</TargetDir>
     <StartMenuDir>Kids Mode</StartMenuDir>

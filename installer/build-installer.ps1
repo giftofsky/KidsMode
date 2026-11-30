@@ -18,6 +18,14 @@ $inputs = @(Get-ChildItem (Join-Path $root "src") -Include *.cpp, *.h -Recurse)
 $inputs += Get-Item (Join-Path $root "CMakeLists.txt"), (Join-Path $root "resources\version.rc.in")
 $stale = $inputs | Where-Object { $_.LastWriteTime -gt $exeTime }
 if ($stale) { throw "KidsMode.exe is older than $(($stale.Name | Select-Object -First 3) -join ', ') - rebuild the Release target first" }
+# The setup icon and the header art are copies made by make-assets.ps1, so they can go stale the same
+# way the exe can - and a wrong icon on the download is the first thing anyone sees. logo.png is the
+# marker: unlike a copied app.ico it always carries the time it was generated.
+$art = Get-Item (Join-Path $PSScriptRoot "logo.png") -ErrorAction SilentlyContinue
+$artSource = Get-ChildItem (Join-Path $root "resources") -Include *.png, *.ico -Recurse
+if (-not $art -or ($artSource | Where-Object { $_.LastWriteTime -gt $art.LastWriteTime })) {
+    throw "installer\logo.png is missing or older than resources\ - run installer\make-assets.ps1 first"
+}
 
 # 1. Stage the app: exe + Qt DLLs/plugins + VC runtime (not on every PC).
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue

@@ -7,6 +7,9 @@ function Component()
     // a desktop icon, and no autostart.
     installer.setValue("KidsMode.DesktopShortcut", "true");
     installer.setValue("KidsMode.StartupShortcut", "false");
+    // The Start Menu folder comes from config.xml; the page that picks it offers a list of the
+    // machine's existing system folders, which is not a choice a parent can make sense of.
+    installer.setDefaultPageVisible(QInstaller.StartMenuSelection, false);
     component.loaded.connect(this, Component.prototype.addShortcutPage);
 }
 
@@ -19,7 +22,6 @@ Component.prototype.addShortcutPage = function()
     if (page === null)
         return;
     page.windowTitle = "Shortcuts";
-    page.windowSubtitle = "Where do you want to find Kids Mode?";
     var self = this;
     page.desktopCheck.toggled.connect(self, Component.prototype.desktopToggled);
     page.startupCheck.toggled.connect(self, Component.prototype.startupToggled);

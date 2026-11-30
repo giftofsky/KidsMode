@@ -290,18 +290,31 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
   Folder*) asks where to put the launchers: Start Menu always, Desktop ticked by default, Startup
   clear by default — that box carries the red "off means no autostart" note, because ticking it is
   what makes Kids Mode take over the child's sign-in. `@DesktopDir@` is used for the desktop entry,
-  so a OneDrive-redirected desktop still works. Ships the Qt DLLs and the MSVC CRT so it works on any
+  so a OneDrive-redirected desktop still works. The **first page's text is rewritten in
+  `installer/controlscript.js`** (IFW's own Introduction page: the bear comes from `<Logo>`, the copy
+  from its `MessageLabel`) - a component script is too late for that page. The wizard is Welcome ->
+  Installation Folder -> Shortcuts -> Select Components -> Summary: IFW's Start Menu folder page is
+  hidden (the folder is `config.xml`'s `<StartMenuDir>`) and so is its page list.
+  `installer/make-assets.ps1` regenerates `app.ico` / `windowicon.png` / `logo.png` from
+  `resources/app-icon.png`. Ships the Qt DLLs and the MSVC CRT so it works on any
   Windows 10/11 x64 PC without admin. `installer/` holds the IFW config; the payload in
   `packages/com.kidsmode.app/data/` is generated — do not edit or commit it.
   `shortcut: IFW 4.10 quirks — no <AdminRequiredFor*> in config.xml (per-user target dir makes it
   moot); the component script must declare function Component() {} before overriding
   createOperations; <WizardStyle>Modern</WizardStyle> is required — the default wizard style paints
   the title-bar band dark with black title text in Windows dark mode (Qt renders it, QSS cannot
-  reach it); a custom page's .ui must also be listed under <UserInterfaces> in package.xml or
-  addWizardPage silently adds nothing, and its widgets are only reachable as
-  `gui.pageWidgetByObjectName("Dynamic" + <page name>)` — the bare name returns null; the page
-  script loads late (at component selection), so the page is missing from the sidebar on earlier
-  pages — that is normal.`
+  reach it), and for the same reason **no <Banner>** - Modern paints the page title *over* the banner
+  in the theme's text colour, so a light banner is unreadable in dark mode; use <Logo>.
+  <InstallerApplicationIcon> wants the icon name **without** an extension (`app`, not `app.ico`) and
+  silently does nothing otherwise, while <InstallerWindowIcon> needs a PNG. addWizardPage inserts
+  *before* the page it is named for. A custom page's .ui must also be listed under <UserInterfaces>
+  in package.xml or addWizardPage silently adds nothing, and its widgets are only reachable as
+  `gui.pageWidgetByObjectName("Dynamic" + <page name>)` - the bare name returns null, and
+  `windowTitle` is the only property that titles a page. A **control script** (.js, QJSEngine) has no
+  `QInstaller` object; touching it there throws, and the visible symptom is a wizard that opens with
+  an *empty component list*. The page script loads late (at component selection), so a page you add
+  is missing from the sidebar on earlier pages — that is normal. All of it is written up in
+  `docs/qt-installer-release-checklist.md`.`
 - Test the installer headless: `KidsMode-Setup.exe install com.kidsmode.app --root <dir> --am
   --confirm-command`, then `maintenancetool.exe purge --root <dir> --am --confirm-command`. That
   path never shows the wizard, so it takes the script defaults (desktop yes, startup no).
