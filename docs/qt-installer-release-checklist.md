@@ -32,7 +32,7 @@ installer/
 Per project you only change: `<Name>/<Title>/<Publisher>/<TargetDir>/<StartMenuDir>` in
 `config.xml`, `<DisplayName>/<Description>/<Name>` in `package.xml`, the exe name in both scripts,
 the Qt + IFW paths, the `robocopy` payload target, and the repo slug in `release.ps1`.
-**Never write a version by hand:** `project(App VERSION 0.5)` in `CMakeLists.txt` is the only place
+**Never write a version by hand:** `project(App VERSION 0.5.0)` in `CMakeLists.txt` is the only place
 the number exists. `resources/version.rc.in` is a `configure_file` template for the exe's file
 properties, and `<Version>` in both metadata files is rewritten at pack time from the built exe.
 `data/` and `build/` go in `.gitignore`.
@@ -75,16 +75,19 @@ properties, and `<Version>` in both metadata files is rewritten at pack time fro
     prints are harmless.
 13. **`QFont::setPixelSize: Pixel size <= 0` in the installer log** comes from the Qt platform
     plugin, not from your scripts. Ignore it.
-14. **One version, written once in `CMakeLists.txt`.** `project(App VERSION 0.5)` is the only
+14. **One version, written once in `CMakeLists.txt`.** `project(App VERSION 0.5.0)` is the only
     number anyone types: `configure_file` stamps it into a `VERSIONINFO` `.rc` (file properties)
     and into a compile definition for `QApplication::applicationVersion()` (log line), and the pack
     script reads it back out of the built exe for `<Version>`. Everything else is derived, so
     nothing can drift. `<Version>` must be dotted numeric (`0.5.0`), and IFW *compares* versions:
     shipping `0.5.0` after `1.0.0` reads as a downgrade the moment you add an update repository
     (`repogen`), so keep the scheme monotonic.
-15. **`project(App VERSION 0.5)` leaves `PROJECT_VERSION_PATCH` empty.** A `.rc` template that
-    substitutes it yields `FILEVERSION 0,5,,0` and rc.exe refuses to compile it. Pad in CMake
-    (`0.5` → `0.5.0`) before substituting.
+15. **CMake's `project(VERSION …)` is not SemVer.** It accepts up to four dot-separated integers;
+    a two-component `0.5` leaves `PROJECT_VERSION_PATCH` empty, so a `.rc` template yields
+    `FILEVERSION 0,5,,0` and rc.exe refuses it. Pre-release/build suffixes (`0.5.0-rc1`,
+    `0.5.0+build`) are rejected outright. Write all three components and carry the full number
+    into the tag (`v0.5.0`); if you need SemVer prereleases, keep the canonical string in a
+    separate variable and feed only the numeric part to `project()`.
 16. **A `.rc` that only contains `ICON` gives the exe no version resource at all**: `FileVersion`
     and `ProductVersion` come back as empty strings, Properties ▸ Details is blank, and there is no
     build number to ask a reporter for. Check it on every release:
@@ -95,13 +98,13 @@ properties, and `<Version>` in both metadata files is rewritten at pack time fro
 The version, the binary, the tag and the release page must agree. That is only true in this order:
 
 ```powershell
-# 0. bump project(App VERSION 0.5) in CMakeLists.txt and commit it; tests green
+# 0. bump project(App VERSION 0.5.0) in CMakeLists.txt and commit it; tests green
 powershell -File installer\build-installer.ps1      # 1. refuses a stale exe, <Version> from the exe
 git add installer/config.xml installer/packages/*/meta/package.xml
 git commit -m "Installer: version 0.5.0"             # 2. the derived bump goes in the repo
-git tag -a v0.5 -m "App v0.5"                        # 3. tag the commit this build came from
-git push origin main && git push origin v0.5         # 4. tag must be on GitHub before the release
-gh release create v0.5 build\App-Setup.exe --repo <owner>/<repo> --verify-tag --title v0.5 --notes-file notes.md
+git tag -a v0.5.0 -m "App v0.5.0"                    # 3. tag the commit this build came from
+git push origin main && git push origin v0.5.0       # 4. tag must be on GitHub before the release
+gh release create v0.5.0 build\App-Setup.exe --repo <owner>/<repo> --verify-tag --title v0.5.0 --notes-file notes.md
 ```
 
 - **Build before tagging**, and compare the exe's `FileVersion` with the tag before pushing
@@ -118,7 +121,7 @@ gh release create v0.5 build\App-Setup.exe --repo <owner>/<repo> --verify-tag --
 
 ```powershell
 Get-FileHash build\App-Setup.exe -Algorithm SHA256            # local
-gh release view v0.5 --json assets --jq '.assets[].digest'    # remote: sha256:...
+gh release view v0.5.0 --json assets --jq '.assets[].digest'    # remote: sha256:...
 Invoke-WebRequest <browser_download_url> -Method Head -UseBasicParsing   # HTTP 200 + byte count
 ```
 

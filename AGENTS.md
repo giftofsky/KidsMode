@@ -251,13 +251,14 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
 ```
 
 - `find_package(Qt6 6.8 REQUIRED COMPONENTS Core Network Widgets Test)`.
-- **One version: `project(KidsMode VERSION 0.4)` at the top of `CMakeLists.txt`.** It is the only
+- **One version: `project(KidsMode VERSION 0.5.0)` at the top of `CMakeLists.txt`.** It is the only
   version in the repo: `configure_file` turns `resources/version.rc.in` into `version.rc` (file
   properties → Properties ▸ Details) and `KIDSMODE_VERSION` into `QApplication::applicationVersion()`,
   which the startup log line prints — the number to ask a parent for. `build-installer.ps1` reads
-  the number back out of the built exe. `VERSION 0.4` leaves `PROJECT_VERSION_PATCH` **empty**
-  (`FILEVERSION 0,4,,0` will not compile), so CMakeLists pads it to `0.4.0`; bump the number,
-  commit it, then release.
+  the number back out of the built exe. **Write all three components**: `VERSION 0.4` would leave
+  `PROJECT_VERSION_PATCH` empty (`FILEVERSION 0,4,,0` will not compile); CMake's version grammar is
+  not SemVer — it takes up to four integers, with no `-rc1` / `+build`. Bump the number, commit it,
+  then release as `v<that number>`.
 - `KidsModeCore` is a static lib (no Widgets) so the tests stay headless. The `KidsMode` target
   is `qt_add_executable(... WIN32 ...)` — without `WIN32` every launch flashes a console.
 - `QPasswordDigestor` is in QtNetwork, so `KidsModeCore` links `Qt6::Network`. Nothing in the app
@@ -310,11 +311,11 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
 
 ## Releasing
 
-Bump `project(KidsMode VERSION 0.5)` in `CMakeLists.txt`, commit it, then
+Bump `project(KidsMode VERSION 0.5.0)` in `CMakeLists.txt`, commit it, then
 `powershell -File installer\release.ps1 [-NotesFile notes.md]` does the rest in the one order that
 keeps the version, the binary, the tag and the release page honest: clean tree → build (`<Version>`
-taken from the exe, stale exe refused) → commit the metadata bump → annotated tag `v0.5` at that
-commit → push `main` + the tag → `gh release create v0.5 build\KidsMode-Setup.exe --verify-tag`.
+taken from the exe, stale exe refused) → commit the metadata bump → annotated tag `v0.5.0` at that
+commit → push `main` + the tag → `gh release create v0.5.0 build\KidsMode-Setup.exe --verify-tag`.
 The tag defaults to `v<project(VERSION)>`; `-Tag` that disagrees is refused, so a release cannot
 claim a number the code does not carry, and a tag GitHub already has is refused before anything is
 built. `-DryRun` runs every check and prints the plan. Never release from a dirty tree.
