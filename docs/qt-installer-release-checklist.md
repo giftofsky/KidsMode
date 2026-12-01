@@ -122,6 +122,14 @@ properties, and `<Version>` in both metadata files is rewritten at pack time fro
 25. **`--verbose` output is block-buffered when redirected**, so killing the wizard loses most of
     the log. To debug a script, put a temporary `QMessageBox.information("dbg","dbg","x=" + ok)` in
     it and screenshot the dialog; remove it once the answer is known.
+26. **Hiding the component-selection page is safe when the component has `<Default>true</Default>`** —
+    for a one-component product that page is a single pre-checked row asking for no decision, and
+    `addWizardPage` may still be anchored on a hidden page.
+27. **`<RunProgram>` puts a checkbox on the finish page and it is *checked by default*.**
+    `<RunProgramDescription>` is its label; without it IFW writes "Run `<Name>` now". The finish page
+    only exists in a GUI run (`--root` is refused graphically), so verifying it means installing for
+    real and purging afterwards — read the checkbox instead of clicking Finish if launching the app
+    would take over the machine you are testing on.
 
 ## 4. Releasing — the order is the whole point
 
@@ -179,6 +187,12 @@ build\App-Setup.exe install com.vendor.app --root <temp> --am --confirm-command
   fails on this with *"Target window did not become foreground"*).
   `agent-desktop screenshot <file.png> --app App-Setup.exe` captures the window. Snapshot → click →
   screenshot, once per page, is a full visual regression pass with no mouse.
+- **No accessibility CLI?** The same walk works with plain UI Automation from PowerShell:
+  `Add-Type -AssemblyName UIAutomationClient`, find the window with
+  `AutomationElement::RootElement.FindFirst(Children, PropertyCondition(NameProperty,"App Setup"))`,
+  read every label with `FindAll(Descendants, TrueCondition)`, and press a button with
+  `InvokePattern.Invoke()`. Qt exposes its widgets here, and unlike a physical click it needs no
+  foreground window.
 - **Hiding or re-ordering a default page is invisible to a headless run** — verify it in the walk
   above. A page that silently does nothing is a script error with no message: print the return value
   of `addWizardPage` / `setDefaultPageVisible` with a temporary `QMessageBox` (gotcha 25) instead of

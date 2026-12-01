@@ -293,8 +293,10 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
   so a OneDrive-redirected desktop still works. The **first page's text is rewritten in
   `installer/controlscript.js`** (IFW's own Introduction page: the bear comes from `<Logo>`, the copy
   from its `MessageLabel`) - a component script is too late for that page. The wizard is Welcome ->
-  Installation Folder -> Shortcuts -> Select Components -> Summary: IFW's Start Menu folder page is
-  hidden (the folder is `config.xml`'s `<StartMenuDir>`) and so is its page list.
+  Installation Folder -> Shortcuts -> Summary: IFW's Start Menu folder page (the folder is
+  `config.xml`'s `<StartMenuDir>`), its one-row component page and its page list are all hidden. The
+  finish page offers **Start Kids Mode now**, ticked by default (`<RunProgram>`), because the first
+  run is the setup dialog.
   `installer/make-assets.ps1` regenerates `app.ico` / `windowicon.png` / `logo.png` from
   `resources/app-icon.png`. Ships the Qt DLLs and the MSVC CRT so it works on any
   Windows 10/11 x64 PC without admin. `installer/` holds the IFW config; the payload in

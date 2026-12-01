@@ -18,6 +18,10 @@
     <Logo>logo.png</Logo>
     <!-- Rewrites IFW's one-sentence first page; it cannot be touched from the component script. -->
     <ControlScript>controlscript.js</ControlScript>
+    <!-- The first run is the setup dialog (PIN, budget, apps), so offering to start it here is the
+         natural next step. Omitted description would read "Run Kids Mode now". -->
+    <RunProgram>@TargetDir@/KidsMode.exe</RunProgram>
+    <RunProgramDescription>Start Kids Mode now (the first run asks for the PIN, limit and apps)</RunProgramDescription>
     <!-- Per-user install: the parent runs this while logged in as the child, unelevated. -->
     <TargetDir>@HomeDir@/AppData/Local/Programs/KidsMode</TargetDir>
     <StartMenuDir>Kids Mode</StartMenuDir>

@@ -8,8 +8,10 @@ function Component()
     installer.setValue("KidsMode.DesktopShortcut", "true");
     installer.setValue("KidsMode.StartupShortcut", "false");
     // The Start Menu folder comes from config.xml; the page that picks it offers a list of the
-    // machine's existing system folders, which is not a choice a parent can make sense of.
+    // machine's existing system folders, which is not a choice a parent can make sense of. The
+    // component page is a single pre-checked row for a one-component product: a wasted click.
     installer.setDefaultPageVisible(QInstaller.StartMenuSelection, false);
+    installer.setDefaultPageVisible(QInstaller.ComponentSelection, false);
     component.loaded.connect(this, Component.prototype.addShortcutPage);
 }
 
