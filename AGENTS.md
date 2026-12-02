@@ -197,10 +197,13 @@ Rules:
   update that "succeeds" silently forever after the first one). So the detached cmd helper:
   wait for this PID → back up `KidsMode.exe` and copy the Startup-folder shortcut to temp (purge
   removes it and a headless install defaults that box **off**) → `maintenancetool.exe purge
-  --root` → `KidsMode-Setup.exe install com.kidsmode.app --root <installdir> --am
+  --root` → `del <installdir>\InstallationLog.txt` (purge leaves it and that file alone trips
+  the same refusal) → `KidsMode-Setup.exe install com.kidsmode.app --root <installdir> --am
   --confirm-command` → restore the backup if no exe is there → restore the shortcut → start the
   exe → delete the temp copies and itself. It reuses `quitSession()`, so a restart is also a
   parent-closed session (no break owed) and the taskbar is restored.
+  `shortcut: the debugger kills this helper when the debuggee exits (tree kill) — never press
+  Install-and-restart under debugger_start; launch with Start-Process to test the real path.`
   `shortcut: if power dies between exit and install, nothing relaunches Kids Mode; upgrade is a
   run-once Run key entry, only if a real family hits it.`
 - No token ever ships in the app (anonymous 60 req/h/IP, one GET a day); GitHub 403s a request
@@ -414,8 +417,13 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
   --confirm-command`, then `maintenancetool.exe purge --root <dir> --am --confirm-command`. That
   path never shows the wizard, so it takes the script defaults (desktop yes, startup no).
   `@StartMenuDir@` and `@DesktopDir@` ignore `--root` and touch the **real** user folders — the
-  test creates and removes real shortcuts. `--root` is refused in graphical mode, and the wizard
-  freezes if its stderr is a pipe nobody drains (`cmd /c setup.exe --verbose > log.txt 2>&1`).
+  test creates and removes real shortcuts. Worse: the uninstall registry key and those shortcuts
+  are keyed by **package**, not root — purging a scratch root wipes the real installs' key and
+  shortcuts (restore per root: purge, `del <root>\InstallationLog.txt`, install). And purge
+  removes what the install found in the root, not just the payload — never point `--root` at a
+  directory you share with other files (a scratch purge ate a whole CMake build tree; the kit
+  reconfigure rebuilt it). `--root` is refused in graphical mode, and the wizard freezes if its
+  stderr is a pipe nobody drains (`cmd /c setup.exe --verbose > log.txt 2>&1`).
 
 ## Releasing
 

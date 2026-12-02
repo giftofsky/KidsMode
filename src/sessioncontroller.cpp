@@ -1066,9 +1066,11 @@ void SessionController::installAndRestart()
     const QString cmdPath = QDir::temp().filePath(QStringLiteral("kidsmode-update.cmd"));
     const QString installDir = QCoreApplication::applicationDirPath();
     // IFW's `install` refuses a root that already holds an installation (TargetDirectoryInUse)
-    // — proven headless — so an update must purge first. Purge also removes the Startup-folder
-    // shortcut, and a headless install defaults that box OFF, so the shortcut is carried across
-    // by hand; the exe is backed up in case the install itself fails after the purge.
+    // — proven headless — so an update must purge first. Purge leaves InstallationLog.txt
+    // behind, and that alone trips the same refusal again, so it is deleted too. Purge also
+    // removes the Startup-folder shortcut, and a headless install defaults that box OFF, so
+    // the shortcut is carried across by hand; the exe is backed up in case the install itself
+    // fails after the purge.
     const QString script = QStringLiteral(
         "@echo off\r\n"
         ":wait\r\n"
@@ -1078,6 +1080,7 @@ void SessionController::installAndRestart()
         "xcopy /y /i \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\"
         "Kids Mode*.lnk\" \"%TEMP%\\KidsModeStartup\\\" >nul 2>&1\r\n"
         "\"%3\\maintenancetool.exe\" purge --root \"%3\" --am --confirm-command >nul 2>&1\r\n"
+        "del \"%3\\InstallationLog.txt\" >nul 2>&1\r\n"
         "\"%2\" install com.kidsmode.app --root \"%3\" --am --confirm-command\r\n"
         "if not exist \"%3\\KidsMode.exe\" copy /y \"%TEMP%\\KidsMode-prev.exe\" "
         "\"%3\\KidsMode.exe\" >nul 2>&1\r\n"
