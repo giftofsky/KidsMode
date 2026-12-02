@@ -199,9 +199,10 @@ Rules:
   (purge removes it and a headless install defaults that box **off**) → `maintenancetool.exe purge
   --root` → `del <installdir>\InstallationLog.txt` (purge leaves it and that file alone trips
   the same refusal) → wait 3 s → `KidsMode-Setup.exe install com.kidsmode.app --root <installdir>
-  --am --confirm-command` → wait 3 s — purge's cleanup process can outlive the purge and delete
-  the **freshly installed** files (observed: `Qt6Gui.dll` + exe eaten after a successful install,
-  app died at the loader) — → if `Qt6Gui.dll` is missing, restore the backup (`robocopy /mir`);
+  --am --confirm-command` → wait 3 s — one press lost **freshly installed** files after a
+  successful install (`Qt6Gui.dll` + exe gone, app died at the loader); cause never pinned down
+  (purge is synchronous, Defender logged nothing) — → if `Qt6Gui.dll` is missing, restore the
+  backup (`robocopy /mir`);
   if only the exe is missing, restore the exe → restore the shortcut → start the exe → delete the
   temp copies and itself. The installer's output and step markers go to
   `%TEMP%\kidsmode-update.log` — the app is gone while the helper runs, so that file is the

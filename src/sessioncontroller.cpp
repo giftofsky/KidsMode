@@ -1067,15 +1067,15 @@ void SessionController::installAndRestart()
     const QString installDir = QCoreApplication::applicationDirPath();
     // IFW's `install` refuses a root that already holds an installation (TargetDirectoryInUse)
     // — proven headless — so an update must purge first. Purge leaves InstallationLog.txt
-    // behind, and that alone trips the same refusal again, so it is deleted too. Purge's
-    // cleanup process can also outlive the purge and delete the FRESHLY installed files
-    // (observed: Qt6Gui.dll and the exe gone, Widgets survived, app died at the loader) — so
-    // the whole old dir is backed up, the script waits for the cleaner to settle before and
-    // after installing, and a sentinel DLL decides whether to restore the backup: worst case
-    // the old version starts, never a broken one. Purge also removes the Startup-folder
-    // shortcut, and a headless install defaults that box OFF, so the shortcut is carried
-    // across by hand. Everything the installer says goes to %TEMP%\kidsmode-update.log —
-    // the app is already gone when it runs, so that file is the only witness.
+    // behind, and that alone trips the same refusal again, so it is deleted too. One press lost
+    // freshly installed files (Qt6Gui.dll + exe) right after an install that reported success —
+    // cause never pinned down (purge is synchronous, Defender logged nothing) — so the whole
+    // old dir is backed up, the script waits on both sides of the install, and a sentinel DLL
+    // decides whether to restore the backup: worst case the old version starts, never a broken
+    // one. Purge also removes the Startup-folder shortcut, and a headless install defaults that
+    // box OFF, so the shortcut is carried across by hand. Everything the installer says goes to
+    // %TEMP%\kidsmode-update.log — the app is already gone when it runs, so that file is the
+    // only witness.
     const QString script = QStringLiteral(
         "@echo off\r\n"
         "set LOG=%TEMP%\\kidsmode-update.log\r\n"
