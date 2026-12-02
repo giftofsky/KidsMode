@@ -18,6 +18,7 @@
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSequentialAnimationGroup>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QTimer>
@@ -717,10 +718,11 @@ void LauncherWindow::setUpdateAvailable(const QString &version)
     has ? m_updateBlink.start(45000) : m_updateBlink.stop();
 }
 
-// A ~5 s burst: dim to 20% and back, five times. It fires when the tiles appear and every 45 s
-// after — long enough for a curious child to notice and fetch a grown-up, short and slow enough
-// that it reads as a wave, not an alarm (a hard blink trains staring and nagging; WCAG 2.3.1
-// exists). pulseUpdateDot no-ops off the tiles, so the lock, break and parent pages stay quiet.
+// A 20 s burst: ten 2 s breaths (dim to 20% and back, evenly). It fires when the tiles appear
+// and every 45 s after — long enough for a curious child to notice and fetch a grown-up, slow
+// enough that it reads as a wave, not an alarm (a hard blink trains staring and nagging; WCAG
+// 2.3.1 exists). pulseUpdateDot no-ops off the tiles, so the lock, break and parent pages stay
+// quiet.
 void LauncherWindow::pulseUpdateDot()
 {
     if (!m_updateDot->isVisible())
@@ -728,22 +730,24 @@ void LauncherWindow::pulseUpdateDot()
     if (!m_updatePulse) {
         auto *effect = new QGraphicsOpacityEffect(m_updateDot);
         m_updateDot->setGraphicsEffect(effect);
-        // Qt 6 dropped key values from animations, so the 1 → 0.2 → 1 shape is two runs in a
-        // chain: dim, then come back. The second one only ever starts from the first's finish().
+        // One breath = down + up, so the pair goes in a sequential group and the GROUP loops.
+        // (Looping only the dim run would snap back to full opacity between fades - a siren,
+        // not a breath. Qt 6 dropped key values, so this is the shape that remains.)
         auto *dim = new QPropertyAnimation(effect, "opacity", effect);
-        dim->setDuration(800);
-        dim->setLoopCount(5); // ~5 s of visible "something is here", then quiet until the next cycle
+        dim->setDuration(1000);
         dim->setStartValue(1.0);
         dim->setEndValue(0.2);
         dim->setEasingCurve(QEasingCurve::InOutSine);
         auto *back = new QPropertyAnimation(effect, "opacity", effect);
-        back->setDuration(800);
+        back->setDuration(1000);
         back->setStartValue(0.2);
         back->setEndValue(1.0);
         back->setEasingCurve(QEasingCurve::InOutSine);
-        connect(dim, &QPropertyAnimation::finished, back,
-                [back] { back->start(); }); // start() takes an argument: not slot-compatible
-        m_updatePulse = dim;
+        auto *burst = new QSequentialAnimationGroup(effect);
+        burst->addAnimation(dim);
+        burst->addAnimation(back);
+        burst->setLoopCount(10); // 10 × 2 s, then still until the next cycle
+        m_updatePulse = burst;
     }
     m_updatePulse->stop();
     m_updatePulse->start();

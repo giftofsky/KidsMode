@@ -6,10 +6,10 @@
 
 #include "policy.h"
 
+class QAbstractAnimation;
 class QGridLayout;
 class QLabel;
 class QProgressBar;
-class QPropertyAnimation;
 class QPushButton;
 class QStackedWidget;
 
@@ -83,7 +83,7 @@ private:
     QPushButton *m_topUp = nullptr;        // choices page, lock screen only
     QPushButton *m_parentButton = nullptr; // footer, the one that can grow a dot
     QLabel *m_updateDot = nullptr;         // "a grown-up can check for something new"
-    QPropertyAnimation *m_updatePulse = nullptr;
+    QAbstractAnimation *m_updatePulse = nullptr;
     QTimer m_updateBlink{ this };          // re-pulses the dot while an update is known
     QPushButton *m_updateButton = nullptr; // choices page, only while an update is known
     QWidget *m_updateBox = nullptr;        // choices page: progress bar, status, Install/Later
