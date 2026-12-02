@@ -269,6 +269,7 @@ void LauncherWindow::buildTilesPage()
     m_updateDot->setFixedSize(18, 18);
     m_updateDot->move(132 - 18, 0); // the button is fixed-size, so once is enough
     m_updateDot->hide();
+    connect(&m_updateBlink, &QTimer::timeout, this, &LauncherWindow::pulseUpdateDot);
 
     auto *bottom = new QHBoxLayout;
     bottom->setSpacing(12);
@@ -713,11 +714,13 @@ void LauncherWindow::setUpdateAvailable(const QString &version)
                                           : tr("Parent"));
     if (has && m_pages->currentIndex() == 0)
         pulseUpdateDot();
+    has ? m_updateBlink.start(45000) : m_updateBlink.stop();
 }
 
-// One gentle pulse when the launcher appears, then just the quiet dot. Never a blink: a
-// permanently flashing thing on a child's screen trains frantic behaviour (and WCAG 2.3.1
-// exists), while a dot still means something on day thirty.
+// One gentle breath: dim to 20% and back over 1.6 s. It fires when the tiles appear and every
+// 45 s after — a parent walking past notices within a minute — while a hard blink would train a
+// child to stare and nag (and WCAG 2.3.1 exists). pulseUpdateDot no-ops off the tiles, so the
+// lock, break and parent pages stay as quiet as ever.
 void LauncherWindow::pulseUpdateDot()
 {
     if (!m_updateDot->isVisible())
