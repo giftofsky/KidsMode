@@ -1067,28 +1067,44 @@ void SessionController::installAndRestart()
     const QString installDir = QCoreApplication::applicationDirPath();
     // IFW's `install` refuses a root that already holds an installation (TargetDirectoryInUse)
     // — proven headless — so an update must purge first. Purge leaves InstallationLog.txt
-    // behind, and that alone trips the same refusal again, so it is deleted too. Purge also
-    // removes the Startup-folder shortcut, and a headless install defaults that box OFF, so
-    // the shortcut is carried across by hand; the exe is backed up in case the install itself
-    // fails after the purge.
+    // behind, and that alone trips the same refusal again, so it is deleted too. Purge's
+    // cleanup process can also outlive the purge and delete the FRESHLY installed files
+    // (observed: Qt6Gui.dll and the exe gone, Widgets survived, app died at the loader) — so
+    // the whole old dir is backed up, the script waits for the cleaner to settle before and
+    // after installing, and a sentinel DLL decides whether to restore the backup: worst case
+    // the old version starts, never a broken one. Purge also removes the Startup-folder
+    // shortcut, and a headless install defaults that box OFF, so the shortcut is carried
+    // across by hand. Everything the installer says goes to %TEMP%\kidsmode-update.log —
+    // the app is already gone when it runs, so that file is the only witness.
     const QString script = QStringLiteral(
         "@echo off\r\n"
+        "set LOG=%TEMP%\\kidsmode-update.log\r\n"
+        "echo ==== update helper %date% %time% >> \"%LOG%\" 2>&1\r\n"
         ":wait\r\n"
         "tasklist /FI \"PID eq %1\" | findstr /C:\"%1\" >nul 2>&1\r\n"
         "if not errorlevel 1 (ping -n 2 127.0.0.1 >nul & goto :wait)\r\n"
-        "copy /y \"%3\\KidsMode.exe\" \"%TEMP%\\KidsMode-prev.exe\" >nul 2>&1\r\n"
+        "robocopy \"%3\" \"%TEMP%\\KidsMode-prev\" /e >nul 2>&1\r\n"
         "xcopy /y /i \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\"
         "Kids Mode*.lnk\" \"%TEMP%\\KidsModeStartup\\\" >nul 2>&1\r\n"
-        "\"%3\\maintenancetool.exe\" purge --root \"%3\" --am --confirm-command >nul 2>&1\r\n"
+        "\"%3\\maintenancetool.exe\" purge --root \"%3\" --am --confirm-command >> \"%LOG%\" 2>&1\r\n"
+        "echo purge exit %ERRORLEVEL% >> \"%LOG%\"\r\n"
         "del \"%3\\InstallationLog.txt\" >nul 2>&1\r\n"
-        "\"%2\" install com.kidsmode.app --root \"%3\" --am --confirm-command\r\n"
-        "if not exist \"%3\\KidsMode.exe\" copy /y \"%TEMP%\\KidsMode-prev.exe\" "
-        "\"%3\\KidsMode.exe\" >nul 2>&1\r\n"
+        "ping -n 4 127.0.0.1 >nul\r\n"
+        "\"%2\" install com.kidsmode.app --root \"%3\" --am --confirm-command >> \"%LOG%\" 2>&1\r\n"
+        "echo install exit %ERRORLEVEL% >> \"%LOG%\"\r\n"
+        "ping -n 4 127.0.0.1 >nul\r\n"
+        "if not exist \"%3\\Qt6Gui.dll\" if exist \"%TEMP%\\KidsMode-prev\\Qt6Gui.dll\" ("
+        "echo purger ate the new files, restoring the backup >> \"%LOG%\" & "
+        "robocopy \"%TEMP%\\KidsMode-prev\" \"%3\" /mir >> \"%LOG%\" 2>&1)\r\n"
+        "if not exist \"%3\\KidsMode.exe\" if exist \"%TEMP%\\KidsMode-prev\\KidsMode.exe\" "
+        "copy /y \"%TEMP%\\KidsMode-prev\\KidsMode.exe\" \"%3\\KidsMode.exe\" >nul 2>&1\r\n"
         "xcopy /y \"%TEMP%\\KidsModeStartup\\*.lnk\" "
         "\"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\\" >nul 2>&1\r\n"
+        "echo starting the new exe >> \"%LOG%\"\r\n"
         "start \"\" \"%3\\KidsMode.exe\"\r\n"
         "rd /s /q \"%TEMP%\\KidsModeStartup\" >nul 2>&1\r\n"
-        "del \"%~f0\" \"%2\" \"%TEMP%\\KidsMode-prev.exe\" >nul 2>&1\r\n");
+        "rd /s /q \"%TEMP%\\KidsMode-prev\" >nul 2>&1\r\n"
+        "del \"%~f0\" \"%2\" >nul 2>&1\r\n");
 
     QFile scriptFile(cmdPath);
     if (!scriptFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -1105,6 +1121,7 @@ void SessionController::installAndRestart()
         qCWarning(kidsmode) << "update install: the helper did not start";
         return; // stay running; the offer stays on the parent page
     }
-    qCInfo(kidsmode) << "update: installing and restarting";
+    qCInfo(kidsmode) << "update: installing and restarting; helper log"
+                     << QDir::temp().filePath(QStringLiteral("kidsmode-update.log"));
     quitSession();
 }

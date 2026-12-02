@@ -195,13 +195,19 @@ Rules:
 - `installAndRestart()` cannot replace a running exe, and IFW's `install` **refuses a root that
   already holds an installation** (`TargetDirectoryInUse` — proven headless; the symptom is an
   update that "succeeds" silently forever after the first one). So the detached cmd helper:
-  wait for this PID → back up `KidsMode.exe` and copy the Startup-folder shortcut to temp (purge
-  removes it and a headless install defaults that box **off**) → `maintenancetool.exe purge
+  wait for this PID → `robocopy` the whole dir to temp **plus** copy the Startup-folder shortcut
+  (purge removes it and a headless install defaults that box **off**) → `maintenancetool.exe purge
   --root` → `del <installdir>\InstallationLog.txt` (purge leaves it and that file alone trips
-  the same refusal) → `KidsMode-Setup.exe install com.kidsmode.app --root <installdir> --am
-  --confirm-command` → restore the backup if no exe is there → restore the shortcut → start the
-  exe → delete the temp copies and itself. It reuses `quitSession()`, so a restart is also a
-  parent-closed session (no break owed) and the taskbar is restored.
+  the same refusal) → wait 3 s → `KidsMode-Setup.exe install com.kidsmode.app --root <installdir>
+  --am --confirm-command` → wait 3 s — purge's cleanup process can outlive the purge and delete
+  the **freshly installed** files (observed: `Qt6Gui.dll` + exe eaten after a successful install,
+  app died at the loader) — → if `Qt6Gui.dll` is missing, restore the backup (`robocopy /mir`);
+  if only the exe is missing, restore the exe → restore the shortcut → start the exe → delete the
+  temp copies and itself. The installer's output and step markers go to
+  `%TEMP%\kidsmode-update.log` — the app is gone while the helper runs, so that file is the
+  only witness. Worst case by design: the OLD version starts, never a broken one. It reuses
+  `quitSession()`, so a restart is also a parent-closed session (no break owed) and the taskbar
+  is restored.
   `shortcut: the debugger kills this helper when the debuggee exits (tree kill) — never press
   Install-and-restart under debugger_start; launch with Start-Process to test the real path.`
   `shortcut: if power dies between exit and install, nothing relaunches Kids Mode; upgrade is a
