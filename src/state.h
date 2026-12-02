@@ -11,6 +11,9 @@ struct UsageState
     QDate date;
     int secondsUsed = 0;
     int bonusSeconds = 0;
+    // Continuous play since the last break, so a restart cannot dodge one. Cleared when a break
+    // ends, and at midnight.
+    int secondsSinceBreak = 0;
     int failedPins = 0;
     qint64 failedPinUntilEpoch = 0;
     qint64 childPid = 0;
@@ -27,4 +30,7 @@ struct UsageState
     // New local date: today's usage and top-ups start from zero.
     void rollToDate(const QDate &today);
     bool isLockedOutAt(qint64 nowEpoch) const;
+
+    // Seconds of play left before a break is owed. -1 means breaks are switched off.
+    int secondsUntilBreak(int everySeconds) const;
 };

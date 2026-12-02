@@ -22,10 +22,12 @@ public:
 
     void showTiles();
     void showLock();
+    void showBreak();
     void showParentGate();
     void showShield();
     void showParentChoices();
     void showPinError(const QString &message);
+    void setBreakRemaining(int secondsLeft, int totalSeconds);
 
     void setTopmost(bool on);
     void setAssertFocus(bool on);
@@ -48,6 +50,7 @@ protected:
 private:
     void buildTilesPage();
     void buildLockPage();
+    void buildBreakPage();
     void buildShieldPage();
     void showKeypad();
     void appendPinDigit(const QString &digit);
@@ -58,6 +61,7 @@ private:
     QStackedWidget *m_lockPages = nullptr;
     QGridLayout *m_tileGrid = nullptr;
     QProgressBar *m_timeBar = nullptr;
+    QProgressBar *m_breakBar = nullptr;
     QLabel *m_pinDots = nullptr;
     QLabel *m_pinMessage = nullptr;
     QLabel *m_lockTitle = nullptr;

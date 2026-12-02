@@ -73,12 +73,30 @@ HudWindow::HudWindow(QWidget *parent)
 
 void HudWindow::setRemaining(int remainingSeconds, int totalSeconds)
 {
-    const int total = qMax(totalSeconds, 1);
-    m_bar->setRange(0, total);
-    m_bar->setValue(qMin(remainingSeconds, total));
-    m_label->setText(tr("%1 min").arg((remainingSeconds + 59) / 60));
+    m_remaining = remainingSeconds;
+    m_total = qMax(totalSeconds, 1);
+    refresh();
+}
 
-    const bool low = remainingSeconds <= 300;
+void HudWindow::setBreakSoon(bool soon)
+{
+    if (soon == m_breakSoon)
+        return;
+    m_breakSoon = soon;
+    refresh();
+}
+
+void HudWindow::refresh()
+{
+    m_bar->setRange(0, m_total);
+    m_bar->setValue(qMin(m_remaining, m_total));
+    // Two things can be running out on one 300 px strip. The break takes the words when it is
+    // close, because that is the thing to act on in the next two minutes; the day's total is
+    // still the bar, and amber covers both.
+    m_label->setText(m_breakSoon ? tr("Break soon")
+                                 : tr("%1 min").arg((m_remaining + 59) / 60));
+
+    const bool low = m_remaining <= 300 || m_breakSoon;
     if (low != m_low) {
         m_low = low;
         m_bar->setStyleSheet(barStyle(low));

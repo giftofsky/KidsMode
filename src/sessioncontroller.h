@@ -22,10 +22,14 @@ public:
     bool start();
 
 private:
-    enum class State { Launcher, AppRunning, Locked, Settings, ParentGate };
+    enum class State { Launcher, AppRunning, OnBreak, Locked, Settings, ParentGate };
 
     void enterLauncher();
     void enterLocked();
+    void enterBreak();
+    void tickBreak();
+    void endBreak();
+    void backToBreak();
     bool showSetup();
     void showParentGate();
     void openSettingsDialog();
@@ -71,5 +75,7 @@ private:
     Policy m_policy;
     UsageState m_usage;
     bool m_suspended = false; // the app was hidden, not killed, when the time ran out
+    int m_breakLeft = 0;      // seconds of break left; the day's budget waits while it runs
+    State m_gateReturn = State::Launcher; // where Cancel or Settings goes back to from the PIN gate
     State m_state = State::Launcher;
 };

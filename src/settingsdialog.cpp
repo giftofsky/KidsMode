@@ -52,6 +52,42 @@ SettingsDialog::SettingsDialog(const Policy &policy, bool setupMode, QWidget *pa
     budgetRow->addRow(tr("Time per day:"), m_budget);
     layout->addLayout(budgetRow);
 
+    // The checkbox on the group is the switch: off means no break page at all. It is a group
+    // toggle rather than a separate row, so the two spin boxes and their reason sit together.
+    m_breaks = new QGroupBox(tr("Remind my child to take a break"), this);
+    m_breaks->setCheckable(true);
+    m_breaks->setChecked(policy.breakEverySeconds > 0);
+    auto *breaksLayout = new QVBoxLayout(m_breaks);
+    m_breakEvery = new QSpinBox(m_breaks);
+    m_breakEvery->setRange(10, 120);
+    m_breakEvery->setSingleStep(5);
+    m_breakEvery->setSuffix(tr(" min"));
+    m_breakEvery->setValue(policy.breakEverySeconds > 0 ? qBound(10, policy.breakEverySeconds / 60, 120)
+                                                        : 30);
+    m_breakLength = new QSpinBox(m_breaks);
+    m_breakLength->setRange(1, 15);
+    m_breakLength->setSuffix(tr(" min"));
+    m_breakLength->setValue(policy.breakSeconds > 0 ? qBound(1, policy.breakSeconds / 60, 15) : 5);
+    auto *breakRows = new QFormLayout;
+    breakRows->addRow(tr("After:"), m_breakEvery);
+    breakRows->addRow(tr("For:"), m_breakLength);
+    breaksLayout->addLayout(breakRows);
+    auto *breakHint = new QLabel(tr("The wellbeing guidance for 5 to 11 year olds asks for a break "
+                                    "from the screen every 30 minutes. 30 minutes of play, then "
+                                    "5 minutes to look far away and move, is what that sounds like."),
+                                 m_breaks);
+    breakHint->setWordWrap(true);
+    breakHint->setToolTip(tr("Sedentary-behaviour recommendations for school-age children (WHO, "
+                             "Sedentary Behaviour Research Network): break up screen time at least "
+                             "once every 30 minutes. Under about 2 minutes does little for tired "
+                             "eyes, so the break is 5."));
+    breaksLayout->addWidget(breakHint);
+    layout->addWidget(m_breaks);
+    m_breakEvery->setEnabled(m_breaks->isChecked());
+    m_breakLength->setEnabled(m_breaks->isChecked());
+    connect(m_breaks, &QGroupBox::toggled, m_breakEvery, &QWidget::setEnabled);
+    connect(m_breaks, &QGroupBox::toggled, m_breakLength, &QWidget::setEnabled);
+
     auto *appsGroup = new QGroupBox(tr("Apps"), this);
     auto *appsLayout = new QVBoxLayout(appsGroup);
     m_apps = new QListWidget(appsGroup);
@@ -306,5 +342,7 @@ void SettingsDialog::accept()
     }
 
     m_policy.budgetSeconds = m_budget->value() * 60;
+    m_policy.breakEverySeconds = m_breaks->isChecked() ? m_breakEvery->value() * 60 : 0;
+    m_policy.breakSeconds = m_breakLength->value() * 60;
     QDialog::accept();
 }

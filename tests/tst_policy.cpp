@@ -11,6 +11,7 @@ class TestPolicy : public QObject
 
 private slots:
     void roundTrip();
+    void breakDefaults();
     void missingFileIsNotOk();
     void malformedFileIsNotOk();
     void startMenuParsing();
@@ -26,6 +27,8 @@ void TestPolicy::roundTrip()
 
     Policy policy;
     policy.budgetSeconds = 2700;
+    policy.breakEverySeconds = 1200;
+    policy.breakSeconds = 240;
     policy.pinSalt = QByteArray(16, '\x01');
     policy.pinHash = QByteArray(32, '\x02');
     policy.pinIterations = 100000;
@@ -38,6 +41,8 @@ void TestPolicy::roundTrip()
     const Policy loaded = Policy::load(path, &ok);
     QVERIFY(ok);
     QCOMPARE(loaded.budgetSeconds, 2700);
+    QCOMPARE(loaded.breakEverySeconds, 1200);
+    QCOMPARE(loaded.breakSeconds, 240);
     QCOMPARE(loaded.pinSalt, policy.pinSalt);
     QCOMPARE(loaded.pinHash, policy.pinHash);
     QCOMPARE(loaded.pinIterations, 100000);
@@ -45,6 +50,40 @@ void TestPolicy::roundTrip()
     QCOMPARE(loaded.apps.at(0).name, QStringLiteral("Game"));
     QCOMPARE(loaded.apps.at(0).exePath, QStringLiteral("C:/Games/game.exe"));
     QCOMPARE(loaded.apps.at(0).args, QStringLiteral("-fullscreen"));
+}
+
+// An older policy.json has no break keys, so the child gets the wellbeing default rather than no
+// breaks. A parent who switched breaks off stays off, and a hand-edited file cannot make a break
+// so short the page flashes past.
+void TestPolicy::breakDefaults()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("policy.json"));
+
+    // QVERIFY cannot be used inside a lambda that returns a value, so the parse flag is kept and
+    // checked at each call: a file that failed to parse would hand back the defaults and the
+    // "missing keys" asserts below would pass for the wrong reason.
+    bool ok = false;
+    auto loadText = [&](const QByteArray &json) {
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly))
+            return Policy{};
+        file.write(json);
+        file.close();
+        return Policy::load(path, &ok);
+    };
+
+    const Policy fresh = loadText(R"({"budgetSeconds":600})");
+    QVERIFY(ok);
+    QCOMPARE(fresh.breakEverySeconds, 1800);
+    QCOMPARE(fresh.breakSeconds, 300);
+
+    QCOMPARE(loadText(R"({"breakEverySeconds":0,"breakSeconds":300})").breakEverySeconds, 0);
+    QVERIFY(ok);
+    QCOMPARE(loadText(R"({"breakEverySeconds":1800,"breakSeconds":0})").breakSeconds, 300);
+    QVERIFY(ok);
+    QCOMPARE(loadText(R"({"breakEverySeconds":-5})").breakEverySeconds, 0);
+    QVERIFY(ok);
 }
 
 void TestPolicy::missingFileIsNotOk()

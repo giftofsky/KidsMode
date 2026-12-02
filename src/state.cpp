@@ -19,6 +19,7 @@ QJsonObject UsageState::toJson() const
         {QStringLiteral("date"), date.toString(Qt::ISODate)},
         {QStringLiteral("secondsUsed"), secondsUsed},
         {QStringLiteral("bonusSeconds"), bonusSeconds},
+        {QStringLiteral("secondsSinceBreak"), secondsSinceBreak},
         {QStringLiteral("failedPins"), failedPins},
         {QStringLiteral("failedPinUntilEpoch"), static_cast<double>(failedPinUntilEpoch)},
         {QStringLiteral("childPid"), static_cast<double>(childPid)},
@@ -32,6 +33,7 @@ UsageState UsageState::fromJson(const QJsonObject &object)
     state.date = QDate::fromString(object.value(QStringLiteral("date")).toString(), Qt::ISODate);
     state.secondsUsed = object.value(QStringLiteral("secondsUsed")).toInt();
     state.bonusSeconds = object.value(QStringLiteral("bonusSeconds")).toInt();
+    state.secondsSinceBreak = object.value(QStringLiteral("secondsSinceBreak")).toInt();
     state.failedPins = object.value(QStringLiteral("failedPins")).toInt();
     state.failedPinUntilEpoch =
         static_cast<qint64>(object.value(QStringLiteral("failedPinUntilEpoch")).toDouble());
@@ -77,9 +79,17 @@ void UsageState::rollToDate(const QDate &today)
     date = today;
     secondsUsed = 0;
     bonusSeconds = 0;
+    secondsSinceBreak = 0;
 }
 
 bool UsageState::isLockedOutAt(qint64 nowEpoch) const
 {
     return failedPinUntilEpoch > nowEpoch;
+}
+
+int UsageState::secondsUntilBreak(int everySeconds) const
+{
+    if (everySeconds <= 0)
+        return -1; // the parent switched breaks off
+    return qMax(0, everySeconds - secondsSinceBreak);
 }

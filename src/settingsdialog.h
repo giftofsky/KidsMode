@@ -6,6 +6,7 @@
 
 class QLineEdit;
 class QListWidget;
+class QGroupBox;
 class QSpinBox;
 
 class SettingsDialog : public QDialog
@@ -30,6 +31,9 @@ private:
     Policy m_policy;
     bool m_setupMode;
     QSpinBox *m_budget = nullptr;
+    QGroupBox *m_breaks = nullptr;
+    QSpinBox *m_breakEvery = nullptr;
+    QSpinBox *m_breakLength = nullptr;
     QListWidget *m_apps = nullptr;
     QLineEdit *m_pin = nullptr;
     QLineEdit *m_pinConfirm = nullptr;

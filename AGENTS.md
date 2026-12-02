@@ -20,6 +20,9 @@ or shell replacement. Say the same sentence in the README and the settings dialo
   (`calc.exe`, Windows 11's `notepad.exe`) is followed to the window it opens, see Process handling.
 - Counts seconds only while the launcher or the child app is on screen, against a daily budget.
   The count is saved, so a restart or reboot does not refill the day.
+- After 30 minutes of that same continuous screen time it hides the app (hide, not kill), counts
+  down a 5-minute break, then puts the same app back. The break costs none of the day's budget.
+  Both numbers are policy; `breakEverySeconds == 0` means the parent switched breaks off.
 - At zero: hide the child (it stays alive, so nothing is lost), save, then show the lock screen.
   **+15 minutes** shows the same session again; **Quit Kids Mode** kills it.
 - While an app runs the launcher stays behind it as a blank cream backdrop, so the desktop is
@@ -55,6 +58,7 @@ or shell replacement. Say the same sentence in the README and the settings dialo
 |---|---|---|---|
 | `Launcher` | full screen, topmost | none | running |
 | `AppRunning` | cream backdrop (launcher, bottom of the z-order) + HUD strip | exactly 1 | running |
+| `OnBreak` | full screen, topmost | exactly 1, hidden | budget paused, break counting |
 | `Locked` | full screen, topmost | none | paused |
 | `ParentGate` | full screen lock page (keypad, then the parent page; Cancel shown), topmost | none | paused |
 | `Settings` | modal dialog over the cream backdrop | none | paused |
@@ -66,11 +70,20 @@ or shell replacement. Say the same sentence in the README and the settings dialo
 - child `finished()` → `Launcher` (which locks instead if the budget just ran out).
 - HUD Home → confirm, stop the child → `Launcher`.
 - exhausted → hide the child (`suspendChild()`), save → `Locked`.
+- 30 min of continuous screen time (`secondsUntilBreak() == 0`) → hide the child, save →
+  `OnBreak`. Break over → `resumeChild()` (same process) → `AppRunning`; if that app died, or none
+  was running, → `Launcher`. `secondsSinceBreak` is cleared only when a break *ends*, so killing
+  and restarting Kids Mode cannot dodge one — the first tick in `Launcher` asks for it again.
+  **A parent Quit is the one exception**: the quit door zeroes the clock before saving, because a
+  grown-up ending the session is not a child dodging a break. Restart after a Quit therefore
+  starts on the tiles (or on `Locked`, if the day is spent — `enterLauncher()` checks exhaustion
+  first, so the lock always wins over an owed break).
 - `Locked` + correct PIN → parent choices → add 15 min, Settings… or quit. The top-up shows the
   suspended app again (`resumeChild()`, same process, same progress) and puts the timer back in
-  `AppRunning`; if that app died while hidden it lands in `Launcher` instead. Quit kills it via
-  `aboutToQuit`. Settings… runs `openSettingsDialog()`, then `enterLauncher()`, which re-locks
-  while the day is still spent.
+  `AppRunning`; if that app died while hidden it lands in `Launcher` instead. A top-up also clears
+  `secondsSinceBreak` — the time behind the lock was a rest, so the 15 minutes start a new stretch.
+  Quit kills it via `aboutToQuit`. Settings… runs `openSettingsDialog()`, then `enterLauncher()`,
+  which re-locks while the day is still spent.
 - `Launcher`: the **Parent** button, or a 2 s press on the time bar → `ParentGate` (the lock
   keypad, Cancel visible) → correct PIN → the lock screen's parent page with the top-up hidden and
   Cancel shown → Settings… / Quit / Cancel. The gate is not a dialog: the launcher stays topmost,
@@ -87,8 +100,15 @@ Rules:
 - **The taskbar is hidden for the whole session** (`setTaskbarVisible(false)` in `start()`,
   restored in `aboutToQuit`). `shortcut: a hard kill leaves it hidden; a reboot fixes it.`
 - **The launcher ignores `closeEvent`** — Alt+F4 is not a way out.
-- **Topmost is a state, not a window property.** Only `Launcher`, `Locked` and the HUD are
-  topmost. A topmost child window would hide its own file dialogs, so the app is *not* made
+- **A break is free and it is not arguable.** The budget timer is paused for the whole `OnBreak`
+  (a break that costs playtime is a punishment), and the break page has no buttons: no keypad,
+  Escape does nothing, `closeEvent` stays ignored, and the 1 s guard treats `OnBreak` like
+  `Launcher`/`Locked`. Its only control is the same 🔒 Parent button as the footer, opening the
+  existing gate; `m_gateReturn` is what sends Cancel and Settings… back to the break through
+  `backToBreak()` instead of the launcher — that path must not restart the countdown, and going
+  to `Launcher` would flash the tiles for a frame.
+- **Topmost is a state, not a window property.** Only `Launcher`, `OnBreak`, `Locked` and the HUD
+  are topmost. A topmost child window would hide its own file dialogs, so the app is *not* made
   topmost; it is raised with `HWND_TOP` and `SetForegroundWindow` instead.
 - **The launcher flips topmost with Win32, not Qt** (`LauncherWindow::setTopmost` →
   `SetWindowPos(HWND_TOPMOST | HWND_NOTOPMOST)`). Qt's flags are set once in the constructor:
@@ -124,6 +144,13 @@ Rules:
 
 - Today's allowance is `budgetSeconds + bonusSeconds`; `bonusSeconds` holds the 15-minute
   top-ups and resets at midnight.
+- The break clock is `secondsSinceBreak` (state.json): it counts the same seconds as the budget —
+  choosing a tile is still sitting at a screen — and is cleared when a break ends, at midnight, and
+  by either parent door: **Quit Kids Mode** (a session a grown-up closed owes no break) and **Add
+  15 minutes** (the lock-out was a rest, so a top-up starts a fresh stretch — otherwise 15 minutes
+  handed back can run into a break already owed inside them).
+  `UsageState::secondsUntilBreak(every)` answers the rest (`-1` = breaks off, `0` = due); the HUD
+  says "Break soon" for the last `kBreakHeadsUpSeconds` (2 min).
 - `SessionTimer` takes an injected clock and a manual `tick()`. Tests never use wall time.
 - Save on every state change, every 10 ticks, and on `aboutToQuit`.
   `shortcut: a hard power-off can lose the last few seconds; acceptable.`
@@ -137,8 +164,8 @@ unelevated:
 
 | File | Holds |
 |---|---|
-| `policy.json` | PBKDF2 salt + hash + iterations, `budgetSeconds`, apps (`exePath`, `args`, Windows `name`, optional `shownName`) |
-| `state.json` | `date`, `secondsUsed`, `bonusSeconds`, `failedPins`, `failedPinUntilEpoch`, `childPid`, `childExe` |
+| `policy.json` | PBKDF2 salt + hash + iterations, `budgetSeconds`, `breakEverySeconds` (0 = off), `breakSeconds`, apps (`exePath`, `args`, Windows `name`, optional `shownName`) |
+| `state.json` | `date`, `secondsUsed`, `bonusSeconds`, `secondsSinceBreak`, `failedPins`, `failedPinUntilEpoch`, `childPid`, `childExe` |
 | `kidsmode.log` | every state change, launch and child event; rotates to `.1` at 1 MB |
 | `browser-profile/` | the profile Chrome/Edge start with, so we own their process |
 
@@ -202,15 +229,28 @@ says which digit was typed, which is the one thing a PIN screen must not do. A m
 hover border. The page is also a keyboard field — `LauncherWindow::keyPressEvent` takes digits,
 Backspace and Escape (Escape only cancels a gate), so the keys never need focus to be typed into.
 
+**Break page:** "Time for a break!" with the bear, the footer's rounded bar grown to 520x36 with
+"N min left" centred inside it (green, never red — a break is not a punishment, and the shape the
+child already reads is the one that counts down), and three equal 160x96 picture cards: 👀 Look far
+away · 🚶 Stretch · 💧 Water. A pre-reader needs no words on those. The bar is the countdown, so
+there is nothing to press; the small 🔒 Parent button is the one exception, so a grown-up is never
+locked out of Settings or Quit. The accessible name says "Break time. N minutes left." rather than
+the raw second count the progress bar holds.
+
 **HUD:** 300x44 strip, bottom-centre: remaining minutes, a bar running down, Home. Faded to 55%
 opacity and woken to full by mouse-enter or a press; it fades again when the mouse leaves, and a
 4 s timer covers a cursor that parks on it. Faded, never hidden — a touchscreen has no hover and
 this is the only way home. One dim level for every state: pinning the amber "low" state to full
-opacity left the strip solid for whole sessions on a 5-minute budget.
+opacity left the strip solid for whole sessions on a 5-minute budget. Two things can run out on one
+strip: when a break is 2 minutes away the label becomes "Break soon" and the bar goes amber — the
+break takes the words because it is the thing to act on now, and the day's total stays the bar.
 `Qt::Tool | FramelessWindowHint | WindowStaysOnTopHint | WindowDoesNotAcceptFocus` plus
 `WA_ShowWithoutActivating`. It is the only way back from a running app, so it is not optional.
 
-**Settings:** neutral, dense, plain form. Budget spin box (5..480 min), app list with icons,
+**Settings:** neutral, dense, plain form. Budget spin box (5..480 min), a checkable **Remind my
+child to take a break** group (after 10..120 min, for 1..15 min, default 30/5, the wellbeing reason
+in a tooltip — the checkbox on the group *is* the off switch, which stores `breakEverySeconds = 0`,
+and greys the two spin boxes), app list with icons,
 **Add from Start Menu…** (a searchable, checkable list of the Start Menu "All apps" — desktop
 apps and Store games both; `installedApps()` in `policy.*`), Add (`*.exe`) / **Rename…** (sets
 `shownName`, pre-filled with `friendlyName()`) / Remove (confirm),
@@ -229,7 +269,7 @@ One honest line: "Kids Mode is a boundary, not a lock: an administrator can alwa
 ```
 src/main.cpp              entry, application name, logger, single instance
 src/sessioncontroller.*   states, timer, QProcess, save
-src/launcherwindow.*      tiles, time bar, parent entry, lock keypad
+src/launcherwindow.*      tiles, time bar, parent entry, lock keypad, break page
 src/hudwindow.*           running-app strip
 src/settingsdialog.*      PIN, budget, apps
 src/logging.*             qCInfo/qCWarning → kidsmode.log
@@ -353,8 +393,9 @@ built. `-DryRun` runs every check and prints the plan. Never release from a dirt
 
 - `SessionTimer`: counts only while running, exhaustion exactly at the boundary once, warnings at
   5/1 min, warnings re-arm and exhaustion can fire again after a top-up, day rollover zeroes.
-- `policy`/`state`: JSON round-trip, missing file defaults, date rollover zeroes usage and bonus,
-  lockout window.
+- `policy`/`state`: JSON round-trip, missing file defaults, date rollover zeroes usage, bonus and
+  the break clock, lockout window, `secondsUntilBreak` (off → -1, counting, overdue → 0), the break
+  keys round-trip, missing break keys = 30/5, breaks-off stays off, a 0-second break repaired to 5.
 - `pin`: verify/reject, corrupt input, lockout 5 → 5 min, doubling, 1 h cap.
 - `policy`: `parseStartMenuApps` on a `Get-StartApps` sample — Store `!App` ids become
   `explorer.exe + shell:AppsFolder\…`, absolute `.exe` paths are kept, `Uninstall`/`ms-settings:`
@@ -373,6 +414,13 @@ built. `-DryRun` runs every check and prints the plan. Never release from a dirt
 - The HUD is invisible to accessibility tools (`Qt::Tool`, no focus), so UI automation cannot
   click it; post `WM_LBUTTONDOWN/UP` to the `QWindowTool*` window instead (Home is at the right
   end of the 300 px strip, and a `WM_MOUSEMOVE` is what wakes it from 55% opacity).
+- Screenshotting a running child app needs the **whole display**: a capture filtered by app (e.g.
+  `agent-desktop screenshot --app KidsMode`) grabs only our own window, which in `AppRunning` is the
+  blank cream backdrop. The lock pages, the Parent gate and the settings dialog are ordinary
+  top-levels, so keypad keys, the PIN and **Settings…** are all drivable through accessibility.
+- A hand-written `policy.json` is edited by the parent dialog: pressing **OK** rewrites the whole
+  file, so a test value below a spin box's floor (e.g. `breakEverySeconds: 20`, floor 10 min) comes
+  back as 600 and the break looks broken. Nothing is wrong — re-read the file after OK.
 
 ## Qt Creator MCP server
 

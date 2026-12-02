@@ -13,6 +13,7 @@ UsageState sampleState()
     state.date = kToday;
     state.secondsUsed = 1234;
     state.bonusSeconds = 900;
+    state.secondsSinceBreak = 700;
     state.failedPins = 2;
     state.failedPinUntilEpoch = kNow + 60;
     state.childPid = 4242;
@@ -30,6 +31,7 @@ private slots:
     void missingFileIsEmpty();
     void rollToDateResetsUsageAndBonus();
     void rollToDateKeepsSameDay();
+    void secondsUntilBreak();
     void lockoutWindow();
 };
 
@@ -48,6 +50,7 @@ void TestState::roundTrip()
     QCOMPARE(loaded.date, original.date);
     QCOMPARE(loaded.secondsUsed, original.secondsUsed);
     QCOMPARE(loaded.bonusSeconds, original.bonusSeconds);
+    QCOMPARE(loaded.secondsSinceBreak, original.secondsSinceBreak);
     QCOMPARE(loaded.failedPins, original.failedPins);
     QCOMPARE(loaded.failedPinUntilEpoch, original.failedPinUntilEpoch);
     QCOMPARE(loaded.childPid, original.childPid);
@@ -75,6 +78,7 @@ void TestState::rollToDateResetsUsageAndBonus()
     QCOMPARE(state.date, kToday);
     QCOMPARE(state.secondsUsed, 0);
     QCOMPARE(state.bonusSeconds, 0);
+    QCOMPARE(state.secondsSinceBreak, 0); // a new day must not start mid-break
 }
 
 void TestState::rollToDateKeepsSameDay()
@@ -83,6 +87,15 @@ void TestState::rollToDateKeepsSameDay()
     state.rollToDate(kToday);
     QCOMPARE(state.secondsUsed, 1234);
     QCOMPARE(state.bonusSeconds, 900);
+    QCOMPARE(state.secondsSinceBreak, 700); // the same day keeps the break clock too
+}
+
+void TestState::secondsUntilBreak()
+{
+    UsageState state = sampleState(); // secondsSinceBreak = 700
+    QCOMPARE(state.secondsUntilBreak(0), -1); // switched off: never due
+    QCOMPARE(state.secondsUntilBreak(1800), 1100);
+    QCOMPARE(state.secondsUntilBreak(600), 0); // overdue reads as due, not as negative
 }
 
 void TestState::lockoutWindow()

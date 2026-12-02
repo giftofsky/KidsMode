@@ -2,8 +2,9 @@
 
 A calm, full-screen launcher for a Windows PC a child shares: they pick from only the apps a
 parent approved, get a fixed amount of time each day, and when the time runs out the screen
-gently locks until a grown-up types a PIN. No desktop, no icons, no way to wander off — and no
-account the child can get locked out of.
+gently locks until a grown-up types a PIN. In between, it builds in a screen break every
+half hour, because that is what the wellbeing guidance for school-age children asks for. No
+desktop, no icons, no way to wander off — and no account the child can get locked out of.
 
 ![What the child sees](docs/images/launcher.png)
 
@@ -21,6 +22,10 @@ a family tool for a shared PC, not surveillance or a walled garden.
 - **A daily time limit**, counted only while the launcher or the approved app is actually on
   screen. Warnings at 5 and 1 minute (amber, never alarming red). The count is saved, so a
   restart or reboot does not refill the day.
+- **A break every 30 minutes.** After half an hour of play the game is hidden — not closed, so
+  nothing is lost — and a calm page counts down 5 minutes to look out of the window, stretch and
+  drink. Then the same game comes back on its own. The break costs none of the day's time, and a
+  parent can change both numbers or switch breaks off.
 - **A friendly lock** when time is up, with a big touch-friendly keypad — a parent types the PIN,
   then chooses **Add 15 minutes**, **Settings…** or **Quit Kids Mode**. The same keypad is what the
   **Parent** button opens, so a touchscreen is enough for the whole thing.
@@ -30,29 +35,59 @@ a family tool for a shared PC, not surveillance or a walled garden.
 - **Everything logged, nothing phoned home.** `kidsmode.log` records every launch and state
   change. There is no network, no telemetry, no account.
 
+## Where the numbers come from
+
+Kids Mode watches two things, because the guidance does: how much screen time in a day, and how
+long in one unbroken stretch. Both defaults are published recommendations, not taste.
+
+| | Kids Mode | The guidance behind it |
+|---|---|---|
+| **A break in the middle** | a break page after **30 min** of play | Break up screen time **at least once every 30 minutes for ages 5–11**, once an hour from 12 — Sedentary Behaviour Research Network school recommendations, echoed in the *Handbook of Children and Screens* (2025) for under-12s |
+| **A break long enough to help** | **5 min** | The optometry 20-20-20 rule, and the newer 20-20-**2** version: under about 2 minutes does little for tired eyes, and the AAP suggests walking away from the screen for longer still |
+| **A daily total** | **1 hour**, parent-set from 5 to 480 min | WHO and AAP: none under 2, at most 1 hour at 2–4, "limit it" at 5–17 — national guidelines read that as 2 hours or less |
+| **No surprises** | the bar says **"Break soon"** two minutes ahead; the day's time warns at 5 and 1 minute | A transition a child did not see coming is the one that ends in tears |
+| **Never a punishment** | cream and amber, never red; the app is hidden, not killed; **the break costs no playtime** | A break the child fights is a break the parent switches off |
+
+A parent changes or switches off the break in **Settings → Remind my child to take a break**. It
+is on by default, because 30 minutes of play with a 5 minute break *is* the recommendation for a
+child of primary-school age.
+
+What it deliberately does not do: no bedtime window, no per-child profiles, no per-app limits, no
+streaks, badges or screen-time score. One launcher, one child's account, and the two numbers a
+parent can read out loud.
+
 ## Screens
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/game.png" alt="A Store game running, with the time and Home bar on top"><br>
-      <sub>An approved game running. The cream backdrop hides the desktop; the small bar shows
-      time left and <b>Home</b>.</sub>
+      <img src="docs/images/game.png" alt="An approved app running fullscreen with the time and Home strip along the bottom"><br>
+      <sub>An approved app, launched by a tile. The desktop is <i>behind</i> it, never around it,
+      and the small strip at the bottom holds the time left and <b>Home</b>.</sub>
     </td>
     <td width="50%">
-      <img src="docs/images/lock.png" alt="Time's up lock screen with a keypad"><br>
-      <sub>Time's up. A big keypad a parent can use with a finger or a mouse.</sub>
+      <img src="docs/images/break.png" alt="The break page: Time for a break, a green bar running down, and three picture cards"><br>
+      <sub>Half an hour in, the game is hidden — not closed — and this page counts the break down.
+      Nothing to press, nothing to negotiate, and it costs none of the day's time.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/images/parent-control.png" alt="The parent settings dialog: time per day, approved apps and PIN"><br>
-      <sub>Everything a parent sets, in one plain dialog: the daily limit, the approved apps,
-      the PIN. Changes are applied when you press OK.</sub>
+      <img src="docs/images/lock.png" alt="Time's up lock screen with a keypad"><br>
+      <sub>Time's up. A keypad big enough for a finger, then <b>Add 15 minutes</b>,
+      <b>Settings…</b> or <b>Quit</b>.</sub>
     </td>
     <td width="50%">
       <img src="docs/images/startmenu.png" alt="Add apps by name from the Start Menu, with icons"><br>
-      <sub>Parents add apps by name — no file paths, no hunting through folders.</sub>
+      <sub>Parents add apps by name — the same names and icons Windows shows, no file paths,
+      no hunting through folders.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="docs/images/parent-control.png" alt="The parent settings dialog: time per day, the break reminder, approved apps and PIN" width="620"><br>
+      <sub>Everything a parent sets, in one plain dialog: the daily limit, the break reminder with
+      the guidance behind it written out, the approved apps, the PIN. Applied when you press OK.</sub>
     </td>
   </tr>
 </table>
@@ -77,6 +112,8 @@ Kids Mode takes over — install it under your own name and it will lock *your* 
    after every restart, and until then the child sees the plain desktop. (Already installed? The
    same switch is Task Manager → Startup apps → Kids Mode.)
 2. Start Kids Mode. The first launch asks for a 4-digit PIN, a daily limit, and at least one app.
+   The break reminder comes ticked, at 30 minutes of play and 5 minutes of break; untick the box
+   in **Settings** if you do not want it.
 3. Press **Add from Start Menu…** and tick the apps and games your child may open — type
    "game" to see just the games. Store games included.
 4. To change the limit or the apps later: press **Parent**, enter the PIN, choose **Settings…**.

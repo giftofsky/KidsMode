@@ -11,6 +11,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QPair>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollArea>
@@ -42,6 +43,9 @@ const QString kKidFontFamily =
 // in its own label with an explicit accessible name, so no heading or button reads out a glyph.
 const QString kBear = QStringLiteral("\U0001F9F8");
 const QString kLock = QStringLiteral("\U0001F510");
+const QString kEyes = QStringLiteral("\U0001F440");
+const QString kWalk = QStringLiteral("\U0001F6B6");
+const QString kWater = QStringLiteral("\U0001F4A7");
 
 // One card colour for every tile. A hash-picked pastel read as an accident - two pinks side by
 // side, then two mints - and the icons are already the colour on this screen.
@@ -80,6 +84,32 @@ QString timeBarStyle(bool low)
                           "text-align:center;font-size:16px;font-weight:600;color:#4a3f35;}"
                           "QProgressBar::chunk{border-radius:13px;background:%1;}")
         .arg(low ? QStringLiteral("#e09a2b") : QStringLiteral("#6fae7c"));
+}
+
+// The break countdown is the footer bar grown large: same shape, same colour, so a child who
+// already reads "the colour is going away" needs no new teaching. Green on purpose - a break is
+// not a punishment, and nothing on this page is red.
+QString breakBarStyle()
+{
+    return QStringLiteral("QProgressBar{border:0;border-radius:18px;background:#efe6d5;"
+                          "text-align:center;font-size:20px;font-weight:700;color:#4a3f35;}"
+                          "QProgressBar::chunk{border-radius:18px;background:#6fae7c;}");
+}
+
+// One picture, three words a pre-reader does not have to read: the glyph carries the instruction.
+QString breakCardStyle()
+{
+    return QStringLiteral("QLabel{background:#fffaf0;border:2px solid #e6dccb;border-radius:18px;"
+                          "padding:14px 20px;font-size:18px;font-weight:600;color:#4a3f35;}");
+}
+
+// The grown-up door, the same on the footer and on the break page: small, low contrast, and a
+// padlock, so a child who cannot read the word yet still knows it is not theirs.
+QString parentButtonStyle()
+{
+    return QStringLiteral("QPushButton{background:#f3ead9;color:#7a6f63;border:1px solid #e6dccb;"
+                          "border-radius:12px;font-size:15px;}"
+                          "QPushButton:pressed{background:#e6dccb;}");
 }
 
 QPushButton *keypadButton(const QString &text, QWidget *parent)
@@ -163,6 +193,7 @@ LauncherWindow::LauncherWindow(QWidget *parent)
     buildTilesPage();
     buildLockPage();
     buildShieldPage();
+    buildBreakPage(); // last: showShield() and the rest address the pages by index
     m_pages->setCurrentIndex(0);
 }
 
@@ -221,10 +252,7 @@ void LauncherWindow::buildTilesPage()
     parent->setAccessibleName(tr("Parent"));
     parent->setFixedSize(132, 40);
     parent->setCursor(Qt::PointingHandCursor);
-    parent->setStyleSheet(QStringLiteral(
-        "QPushButton{background:#f3ead9;color:#7a6f63;border:1px solid #e6dccb;"
-        "border-radius:12px;font-size:15px;}"
-        "QPushButton:pressed{background:#e6dccb;}"));
+    parent->setStyleSheet(parentButtonStyle());
     connect(parent, &QPushButton::clicked, this, &LauncherWindow::parentRequested);
 
     auto *bottom = new QHBoxLayout;
@@ -382,6 +410,65 @@ void LauncherWindow::buildShieldPage()
     m_pages->addWidget(page);
 }
 
+// The break page: the app is hidden, not killed, and the only thing on screen is a countdown that
+// ends by itself. Deliberately no buttons - nothing to press means nothing to negotiate - except
+// the same small Parent door the footer has, so a grown-up can still reach Settings or Quit.
+void LauncherWindow::buildBreakPage()
+{
+    auto *page = new QWidget(m_pages);
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(64, 40, 64, 32);
+    layout->setSpacing(24);
+    layout->addStretch();
+
+    auto *header = new QHBoxLayout;
+    header->setSpacing(16);
+    auto *bear = new QLabel(kBear, page);
+    bear->setAccessibleName(tr("Kids Mode"));
+    bear->setStyleSheet(QStringLiteral("font-size:42px;"));
+    auto *title = new QLabel(tr("Time for a break!"), page);
+    title->setStyleSheet(QStringLiteral("font-size:40px;font-weight:700;color:#8a5a3c;"));
+    header->addStretch();
+    header->addWidget(bear, 0, Qt::AlignVCenter);
+    header->addWidget(title);
+    header->addStretch();
+    layout->addLayout(header);
+
+    m_breakBar = new QProgressBar(page);
+    m_breakBar->setTextVisible(true);
+    m_breakBar->setFixedSize(520, 36);
+    m_breakBar->setStyleSheet(breakBarStyle());
+    layout->addWidget(m_breakBar, 0, Qt::AlignHCenter);
+
+    auto *cards = new QHBoxLayout;
+    cards->setSpacing(18);
+    cards->addStretch();
+    const QList<QPair<QString, QString>> suggestions {
+        {kEyes, tr("Look far away")}, {kWalk, tr("Stretch")}, {kWater, tr("Water")},
+    };
+    for (const auto &suggestion : suggestions) {
+        auto *card = new QLabel(suggestion.first + QLatin1Char('\n') + suggestion.second, page);
+        card->setAlignment(Qt::AlignCenter);
+        card->setFixedSize(160, 96); // three equal cards, like the tiles: ragged widths read as an accident
+        card->setStyleSheet(breakCardStyle());
+        card->setAccessibleName(suggestion.second);
+        cards->addWidget(card);
+    }
+    cards->addStretch();
+    layout->addLayout(cards);
+    layout->addStretch();
+
+    auto *parent = new QPushButton(kLock + QStringLiteral(" ") + tr("Parent"), page);
+    parent->setAccessibleName(tr("Parent"));
+    parent->setFixedSize(132, 40);
+    parent->setCursor(Qt::PointingHandCursor);
+    parent->setStyleSheet(parentButtonStyle());
+    connect(parent, &QPushButton::clicked, this, &LauncherWindow::parentRequested);
+    layout->addWidget(parent, 0, Qt::AlignLeft);
+
+    m_pages->addWidget(page);
+}
+
 void LauncherWindow::setApps(const QList<AppTile> &apps)
 {
     while (QLayoutItem *item = m_tileGrid->takeAt(0)) {
@@ -438,12 +525,34 @@ void LauncherWindow::setRemaining(int remainingSeconds, int totalSeconds)
     }
 }
 
+void LauncherWindow::setBreakRemaining(int secondsLeft, int totalSeconds)
+{
+    if (!m_breakBar)
+        return;
+
+    const int total = qMax(totalSeconds, 1);
+    const int minutes = (secondsLeft + 59) / 60;
+    m_breakBar->setRange(0, total);
+    m_breakBar->setValue(qBound(0, secondsLeft, total));
+    m_breakBar->setFormat(tr("%1 min left").arg(minutes));
+    // The name says what it is, not the raw second count a progress bar would report (005-11).
+    m_breakBar->setAccessibleName(tr("Break time. %1 minutes left.").arg(minutes));
+}
+
 void LauncherWindow::showTiles()
 {
     m_pin.clear();
     m_pinMessage->clear();
     updateDots();
     m_pages->setCurrentIndex(0);
+}
+
+// The break page holds no keys a child needs: the countdown ends on its own. Focus goes to the
+// window so a stray keystroke cannot reach anything else.
+void LauncherWindow::showBreak()
+{
+    m_pages->setCurrentIndex(3);
+    setFocus(Qt::OtherFocusReason);
 }
 
 void LauncherWindow::showLock()

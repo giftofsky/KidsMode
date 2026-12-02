@@ -30,6 +30,10 @@
 
 namespace {
 
+// How long before a break the strip starts saying so. A transition a child did not see coming is
+// the one that ends in tears.
+constexpr int kBreakHeadsUpSeconds = 120;
+
 void killIfSameImage(qint64 pid, const QString &exePath)
 {
     if (pid <= 0 || exePath.isEmpty())
@@ -191,7 +195,11 @@ SessionController::SessionController(LauncherWindow *launcher, HudWindow *hud, Q
     connect(m_launcher, &LauncherWindow::appRequested, this, &SessionController::requestApp);
     connect(m_launcher, &LauncherWindow::parentRequested, this, &SessionController::showParentGate);
     connect(m_launcher, &LauncherWindow::parentGateCancelled, this, [this] {
-        if (m_state == State::ParentGate)
+        if (m_state != State::ParentGate)
+            return;
+        if (m_gateReturn == State::OnBreak)
+            backToBreak();
+        else
             enterLauncher();
     });
     connect(m_launcher, &LauncherWindow::pinSubmitted, this, &SessionController::onPinSubmitted);
@@ -200,6 +208,10 @@ SessionController::SessionController(LauncherWindow *launcher, HudWindow *hud, Q
     connect(m_launcher, &LauncherWindow::addTimeRequested, this, &SessionController::addTime);
     connect(m_launcher, &LauncherWindow::quitRequested, this, [this] {
         qCInfo(kidsmode) << "quit requested";
+        // A parent ending the session on purpose is not a child dodging a break, which is the only
+        // reason the break clock is saved: a kill or a reboot still leaves one owed. The break that
+        // belonged to this session is over with it, so the next one starts on the tiles.
+        m_usage.secondsSinceBreak = 0;
         save();
         // Deferred, not a direct qApp->quit(): called while a click is still being dispatched
         // here the direct call is swallowed and the loop never returns (seen on this machine
@@ -212,6 +224,7 @@ SessionController::SessionController(LauncherWindow *launcher, HudWindow *hud, Q
     connect(m_timer, &SessionTimer::warning, this, [](int) { QApplication::beep(); });
     connect(m_timer, &SessionTimer::dayRolledOver, this, [this] {
         m_usage.bonusSeconds = 0;
+        m_usage.secondsSinceBreak = 0;
         m_timer->setBudgetSeconds(totalBudget());
         save();
     });
@@ -350,6 +363,64 @@ void SessionController::enterLocked()
                      << totalBudget();
 }
 
+// A break, not a punishment: the app is hidden the same way "Time's up" hides it, the day's budget
+// waits, and the page counts down by itself. Nothing here needs a PIN and nothing needs a parent.
+void SessionController::enterBreak()
+{
+    const bool kept = (m_state == State::AppRunning || m_suspended) && suspendChild();
+
+    m_state = State::OnBreak;
+    m_timer->setRunning(false); // the break is not playtime, so it must not cost playtime
+    if (kept) {
+        qCInfo(kidsmode) << "break, child hidden and kept";
+    } else {
+        stopChild();
+        m_childWindow = 0;
+        m_windowPid = 0;
+        m_adoptedWindow = false;
+    }
+    m_breakLeft = qMax(1, m_policy.breakSeconds);
+    save();
+
+    m_hud->hide();
+    m_launcher->setBreakRemaining(m_breakLeft, m_policy.breakSeconds);
+    m_launcher->showBreak();
+    m_launcher->setTopmost(true);
+    m_launcher->showFullScreen();
+    m_launcher->setAssertFocus(true);
+    keepDialogOnTop();
+    qCInfo(kidsmode) << "state OnBreak," << m_policy.breakSeconds / 60 << "min after"
+                     << m_usage.secondsSinceBreak << "s of play";
+}
+
+void SessionController::tickBreak()
+{
+    --m_breakLeft;
+    if (m_breakLeft > 0) {
+        m_launcher->setBreakRemaining(m_breakLeft, m_policy.breakSeconds);
+        return;
+    }
+    endBreak();
+}
+
+// The break is over by itself: the same app comes back where it was left.
+void SessionController::endBreak()
+{
+    m_usage.secondsSinceBreak = 0;
+    qCInfo(kidsmode) << "break over";
+
+    if (!m_suspended) {
+        enterLauncher();
+        return;
+    }
+    if (m_childWindow && IsWindow(reinterpret_cast<HWND>(m_childWindow))) {
+        resumeChild();
+        return;
+    }
+    stopChild(); // it died while hidden, so there is nothing to hand back
+    enterLauncher();
+}
+
 void SessionController::requestApp(const AppTile &tile)
 {
     if (m_state != State::Launcher)
@@ -400,15 +471,32 @@ void SessionController::requestApp(const AppTile &tile)
 
 void SessionController::onTick()
 {
+    if (m_state == State::OnBreak) {
+        tickBreak();
+        return;
+    }
+
     if (m_state != State::Launcher && m_state != State::AppRunning)
         return;
 
     m_timer->tick();
+    if (m_state != State::Launcher && m_state != State::AppRunning)
+        return; // this tick ran the day out and locked the screen
+
+    // The break clock counts the same seconds as the day's budget: sitting on the tile grid
+    // choosing a game is still time in front of a screen.
+    if (m_policy.breakEverySeconds > 0)
+        ++m_usage.secondsSinceBreak;
 
     if (m_state == State::Launcher)
         m_launcher->setRemaining(m_timer->remainingSeconds(), totalBudget());
-    else if (m_state == State::AppRunning)
+    else
         updateHud();
+
+    if (m_usage.secondsUntilBreak(m_policy.breakEverySeconds) == 0) {
+        enterBreak();
+        return; // enterBreak saved what it needed
+    }
 
     if (m_timer->secondsUsed() % 10 == 0)
         save();
@@ -417,6 +505,8 @@ void SessionController::onTick()
 void SessionController::updateHud()
 {
     m_hud->setRemaining(m_timer->remainingSeconds(), totalBudget());
+    const int untilBreak = m_usage.secondsUntilBreak(m_policy.breakEverySeconds);
+    m_hud->setBreakSoon(untilBreak >= 0 && untilBreak <= kBreakHeadsUpSeconds);
 }
 
 void SessionController::onChildFinished()
@@ -614,6 +704,7 @@ void SessionController::enforceZOrder()
         enforceChildOnTop();
         break;
     case State::Launcher:
+    case State::OnBreak:
     case State::Locked:
     case State::ParentGate: // the keypad is our screen too, so it must survive Win+D
         enforceLauncherOnScreen();
@@ -716,7 +807,7 @@ void SessionController::resumeChild()
     updateHud();
     bringChildToFront();
     save();
-    qCInfo(kidsmode) << "child resumed after +15 min";
+    qCInfo(kidsmode) << "child resumed";
 }
 
 void SessionController::goHome()
@@ -770,6 +861,9 @@ void SessionController::addTime()
         return;
 
     m_usage.bonusSeconds += 15 * 60;
+    // The locked-out stretch was a rest, so this is a new one: a top-up starts the break clock
+    // again, rather than handing back 15 minutes with a break already owed inside them.
+    m_usage.secondsSinceBreak = 0;
     m_timer->setBudgetSeconds(totalBudget());
     save();
 
@@ -785,13 +879,14 @@ void SessionController::addTime()
     enterLauncher();
 }
 
-// The launcher's Parent button: the same touch keypad as the lock screen, so a parent never
-// needs a keyboard to open Settings on a touchscreen machine.
+// The launcher's and the break page's Parent button: the same touch keypad as the lock screen, so
+// a parent never needs a keyboard to open Settings on a touchscreen machine.
 void SessionController::showParentGate()
 {
-    if (m_state != State::Launcher)
+    if (m_state != State::Launcher && m_state != State::OnBreak)
         return;
 
+    m_gateReturn = m_state; // Cancel and Settings go back where the parent came from
     m_state = State::ParentGate;
     m_timer->setRunning(false);
     m_launcher->showParentGate();
@@ -799,13 +894,30 @@ void SessionController::showParentGate()
     m_launcher->setAssertFocus(true);
 }
 
+// Back to the break page after a parent detour, with the countdown where it was left: entering a
+// fresh break would start the clock over, and going to the launcher would flash the tiles.
+void SessionController::backToBreak()
+{
+    m_state = State::OnBreak;
+    m_launcher->setBreakRemaining(m_breakLeft, m_policy.breakSeconds);
+    m_launcher->showBreak();
+    m_launcher->setTopmost(true);
+    m_launcher->showFullScreen();
+    m_launcher->setAssertFocus(true);
+    qCInfo(kidsmode) << "back to the break," << m_breakLeft << "s left";
+}
+
 void SessionController::onLockSettingsRequested()
 {
-    // Reached from the lock screen's parent page and from the launcher's Parent gate.
+    // Reached from the lock screen's parent page, and from the launcher's or the break page's gate.
     if (m_state != State::Locked && m_state != State::ParentGate)
         return;
+    const bool cameFromBreak = m_gateReturn == State::OnBreak;
     openSettingsDialog();
-    enterLauncher(); // re-locks while the day is still spent
+    if (cameFromBreak)
+        backToBreak();
+    else
+        enterLauncher(); // re-locks while the day is still spent
 }
 
 // Cream shield and no topmost while the dialog is up: the dialog owns the native file picker,

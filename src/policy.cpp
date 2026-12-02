@@ -35,6 +35,8 @@ QJsonObject Policy::toJson() const
 
     return QJsonObject{
         {QStringLiteral("budgetSeconds"), budgetSeconds},
+        {QStringLiteral("breakEverySeconds"), breakEverySeconds},
+        {QStringLiteral("breakSeconds"), breakSeconds},
         {QStringLiteral("pinSalt"), QString::fromLatin1(pinSalt.toBase64())},
         {QStringLiteral("pinHash"), QString::fromLatin1(pinHash.toBase64())},
         {QStringLiteral("pinIterations"), pinIterations},
@@ -46,6 +48,13 @@ Policy Policy::fromJson(const QJsonObject &object)
 {
     Policy policy;
     policy.budgetSeconds = object.value(QStringLiteral("budgetSeconds")).toInt(3600);
+    // No such key = an older policy.json, which gets the wellbeing default rather than no breaks.
+    policy.breakEverySeconds = object.value(QStringLiteral("breakEverySeconds")).toInt(1800);
+    policy.breakSeconds = object.value(QStringLiteral("breakSeconds")).toInt(300);
+    if (policy.breakEverySeconds < 0)
+        policy.breakEverySeconds = 0;
+    if (policy.breakEverySeconds > 0 && policy.breakSeconds <= 0)
+        policy.breakSeconds = 300; // a 0-second break would flash the page and be gone
     policy.pinSalt = QByteArray::fromBase64(object.value(QStringLiteral("pinSalt")).toString().toLatin1());
     policy.pinHash = QByteArray::fromBase64(object.value(QStringLiteral("pinHash")).toString().toLatin1());
     policy.pinIterations = object.value(QStringLiteral("pinIterations")).toInt(100000);

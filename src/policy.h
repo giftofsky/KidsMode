@@ -26,6 +26,12 @@ struct AppTile
 struct Policy
 {
     int budgetSeconds = 3600;
+    // A break after this much continuous play, and how long it lasts. The numbers are the
+    // wellbeing guidance for 5-11 year olds: a device break at least every 30 minutes, and long
+    // enough to stand up and look out of a window (under ~2 min does nothing for tired eyes).
+    // breakEverySeconds == 0 means the parent switched breaks off.
+    int breakEverySeconds = 1800;
+    int breakSeconds = 300;
     QByteArray pinSalt;
     QByteArray pinHash;
     int pinIterations = 100000;
