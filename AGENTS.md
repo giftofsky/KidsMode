@@ -134,6 +134,9 @@ Rules:
 - **The 1 s guard (`enforceZOrder`) runs for the whole session**, not just while an app runs: it
   re-raises the launcher in `Launcher`/`Locked` (Win+D, Alt+Tab, "Show desktop") and the backdrop +
   app in `AppRunning`. A window can be lifted without becoming foreground, so re-assert every tick.
+  It stands down for a modal dialog **and for a visible tooltip** — both are popups the fullscreen
+  raise would bury (a topmost `SetWindowPos` lands on top of the topmost tooltip band; the guard
+  retries a second later, so a skipped tick costs nothing).
 - **Store apps**: adopt the `ApplicationFrameWindow` frame (owned by ApplicationFrameHost), not the
   app's own content window — that frame is what the child sees, what stays on top and what
   `WM_CLOSE` closes.

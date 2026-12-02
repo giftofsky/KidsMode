@@ -9,6 +9,7 @@
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QTime>
+#include <QToolTip>
 #include <QVector>
 #include <QVersionNumber>
 
@@ -744,6 +745,12 @@ void SessionController::enforceZOrder()
 void SessionController::enforceLauncherOnScreen()
 {
     if (QApplication::activeModalWidget())
+        return;
+
+    // A tooltip is a topmost popup too, and every raise puts the fullscreen launcher on top of
+    // it — visible for one tick, buried forever. Stand down until it is gone; the guard runs
+    // again a second later.
+    if (!QToolTip::text().isEmpty())
         return;
 
     // A game can re-show itself (or open a dialog) while it is supposed to be suspended.
