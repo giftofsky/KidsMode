@@ -37,9 +37,9 @@ or shell replacement. Say the same sentence in the README and the settings dialo
   stays on the keypad and says so inline.
 - Warnings at 5 and 1 minute, amber. Never pure red.
 - Quiet updates (see Updates): one anonymous GitHub Releases check a day; a newer version puts a
-  soft-blue dot on the footer **Parent** button (a gentle breath when the tiles appear, then every
-  45 s — never a hard blink) and an **Update to v0.N.0** button on the parent page. Download +
-  sha256 check + a parent's press — nothing installs by itself.
+  soft-blue dot on the footer **Parent** button (a ~5 s burst of slow breaths when the tiles
+  appear, then every 45 s — never a hard blink) and an **Update to v0.N.0** button on the parent
+  page. Download + sha256 check + a parent's press — nothing installs by itself.
 - Everything the app does is logged to `kidsmode.log`. No telemetry.
 - Single child account, primary screen only. One network use: the daily update check — anonymous,
   no token in the app, and the download starts only on a parent's press.
@@ -174,9 +174,11 @@ Rules:
   every fire). Failure is log-only and leaves `lastCheckEpoch` unstamped, so the next start
   retries. Offline is a normal day; the child sees nothing either way.
 - The kid side is the dot on the existing Parent button (`setUpdateAvailable`) — one PIN gate
-  invariant kept. `pulseUpdateDot()` is one gentle ~1.6 s breath (two chained opacity runs — Qt 6
-  dropped key values from animations), on tile entry and every 45 s while an update is known
-  (`m_updateBlink`; it no-ops on the other pages) — never a hard blink.
+  invariant kept. `pulseUpdateDot()` is a ~5 s burst of ~1 s opacity breaths (two chained
+  animations, the first with `setLoopCount(5)` — Qt 6 dropped key values), on tile entry and every
+  45 s while an update is known (`m_updateBlink`; it no-ops on the other pages) — never a hard
+  blink. The burst is deliberately long enough for a curious child to notice and fetch a grown-up:
+  a lazy parent may never look at the launcher, the child is the messenger.
 - The parent page (both doors) grows **Update to v0.N.0** → download with progress → sha256 vs the
   stored digest (mismatch deletes the file) → **Install and restart** / **Later** (Later cancels an
   in-flight download).

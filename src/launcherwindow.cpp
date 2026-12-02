@@ -717,10 +717,10 @@ void LauncherWindow::setUpdateAvailable(const QString &version)
     has ? m_updateBlink.start(45000) : m_updateBlink.stop();
 }
 
-// One gentle breath: dim to 20% and back over 1.6 s. It fires when the tiles appear and every
-// 45 s after — a parent walking past notices within a minute — while a hard blink would train a
-// child to stare and nag (and WCAG 2.3.1 exists). pulseUpdateDot no-ops off the tiles, so the
-// lock, break and parent pages stay as quiet as ever.
+// A ~5 s burst: dim to 20% and back, five times. It fires when the tiles appear and every 45 s
+// after — long enough for a curious child to notice and fetch a grown-up, short and slow enough
+// that it reads as a wave, not an alarm (a hard blink trains staring and nagging; WCAG 2.3.1
+// exists). pulseUpdateDot no-ops off the tiles, so the lock, break and parent pages stay quiet.
 void LauncherWindow::pulseUpdateDot()
 {
     if (!m_updateDot->isVisible())
@@ -732,6 +732,7 @@ void LauncherWindow::pulseUpdateDot()
         // chain: dim, then come back. The second one only ever starts from the first's finish().
         auto *dim = new QPropertyAnimation(effect, "opacity", effect);
         dim->setDuration(800);
+        dim->setLoopCount(5); // ~5 s of visible "something is here", then quiet until the next cycle
         dim->setStartValue(1.0);
         dim->setEndValue(0.2);
         dim->setEasingCurve(QEasingCurve::InOutSine);
