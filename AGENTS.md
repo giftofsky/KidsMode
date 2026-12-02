@@ -307,6 +307,8 @@ always opened over the blank cream page (`showShield()` first), never over the k
 just typed into. The dialog keeps the plain system
 font — it is for the parent, not the child.
 One honest line: "Kids Mode is a boundary, not a lock: an administrator can always remove it."
+Below it the version line ("Kids Mode 0.5.0") — the number a parent reads off when something is
+wrong; same `project(VERSION)` as the exe properties and the update check.
 
 ## Layout
 

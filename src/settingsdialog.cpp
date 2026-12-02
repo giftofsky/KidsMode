@@ -167,6 +167,12 @@ SettingsDialog::SettingsDialog(const Policy &policy, bool setupMode, QWidget *pa
     honesty->setStyleSheet(QStringLiteral("color:#7a6f63;"));
     layout->addWidget(honesty);
 
+    // The number to ask a parent for when something is wrong; the same one the exe's file
+    // properties and the update check carry (CMake's project VERSION).
+    auto *version = new QLabel(tr("Kids Mode %1").arg(QApplication::applicationVersion()), this);
+    version->setStyleSheet(QStringLiteral("color:#9a8f83;"));
+    layout->addWidget(version);
+
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
