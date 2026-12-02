@@ -34,6 +34,7 @@ private slots:
     void newerTagWithoutAssetOffersNothing();
     void malformedJsonOffersNothing();
     void roundTrip();
+    void cachedOfferNotNewerIsDropped();
     void missingFileIsEmpty();
     void fileSha256();
 };
@@ -109,17 +110,38 @@ void TestUpdate::roundTrip()
     info.sha256 = QStringLiteral("aa55");
     QVERIFY(info.save(path));
 
-    const UpdateInfo loaded = UpdateInfo::load(path);
+    const UpdateInfo loaded = UpdateInfo::load(path, QStringLiteral("0.5.0"));
     QCOMPARE(loaded.lastCheckEpoch, info.lastCheckEpoch);
     QCOMPARE(loaded.availableVersion, info.availableVersion);
     QCOMPARE(loaded.assetUrl, info.assetUrl);
     QCOMPARE(loaded.sha256, info.sha256);
 }
 
+void TestUpdate::cachedOfferNotNewerIsDropped()
+{
+    // The cache is trusted only for "when did we last ask", never for "is it an upgrade":
+    // after a successful update (or from an edited file) an offer at or below the running
+    // version must read as no offer at all.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("update.json"));
+
+    UpdateInfo info;
+    info.lastCheckEpoch = 1795600000;
+    info.availableVersion = QStringLiteral("0.4.0");
+    info.assetUrl = QStringLiteral("https://objects.example/KidsMode-Setup.exe");
+    QVERIFY(info.save(path));
+    QVERIFY(UpdateInfo::load(path, QStringLiteral("0.5.0")).availableVersion.isEmpty());
+
+    info.availableVersion = QStringLiteral("0.5.0"); // equal is not newer either
+    QVERIFY(info.save(path));
+    QVERIFY(UpdateInfo::load(path, QStringLiteral("0.5.0")).availableVersion.isEmpty());
+}
+
 void TestUpdate::missingFileIsEmpty()
 {
-    const UpdateInfo info =
-        UpdateInfo::load(QStringLiteral("Z:/definitely-not-here/update.json"));
+    const UpdateInfo info = UpdateInfo::load(
+        QStringLiteral("Z:/definitely-not-here/update.json"), QStringLiteral("0.5.0"));
     QCOMPARE(info.lastCheckEpoch, qint64(0));
     QVERIFY(info.availableVersion.isEmpty());
 }

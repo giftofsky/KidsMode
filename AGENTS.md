@@ -175,7 +175,10 @@ Rules:
 - Timing: at start the cached `update.json` shows its dot immediately; a fresh check runs 5 s later
   only when the cache is older than 20 h, plus daily at 13:00 (`m_updateTimer`, re-armed after
   every fire). Failure is log-only and leaves `lastCheckEpoch` unstamped, so the next start
-  retries. Offline is a normal day; the child sees nothing either way.
+  retries. Offline is a normal day; the child sees nothing either way. The cache is trusted for
+  *when we asked*, never for *whether it is an upgrade*: `UpdateInfo::load` drops an offer at or
+  below the running version — a successful update clears its own dot immediately instead of up to
+  20 h later, and an edited `update.json` can never offer a downgrade.
 - The kid side is the dot on the existing Parent button (`setUpdateAvailable`) — one PIN gate
   invariant kept. `pulseUpdateDot()` is a 20 s burst of ten 2 s opacity breaths (a sequential
   group of dim+back with `setLoopCount(10)` on the **group** — looping only the dim run snaps
@@ -189,12 +192,15 @@ Rules:
 - The parent page (both doors) grows **Update to v0.N.0** → download with progress → sha256 vs the
   stored digest (mismatch deletes the file) → **Install and restart** / **Later** (Later cancels an
   in-flight download).
-- `installAndRestart()` cannot replace a running exe, so it writes a detached cmd helper that
-  waits for this PID, runs the installer headless
-  (`KidsMode-Setup.exe install com.kidsmode.app --root <installdir> --am --confirm-command`),
-  starts whatever `KidsMode.exe` is then there — new if the install worked, old if it did not —
-  and deletes itself. It reuses `quitSession()`, so a restart is also a parent-closed session
-  (no break owed) and the taskbar is restored.
+- `installAndRestart()` cannot replace a running exe, and IFW's `install` **refuses a root that
+  already holds an installation** (`TargetDirectoryInUse` — proven headless; the symptom is an
+  update that "succeeds" silently forever after the first one). So the detached cmd helper:
+  wait for this PID → back up `KidsMode.exe` and copy the Startup-folder shortcut to temp (purge
+  removes it and a headless install defaults that box **off**) → `maintenancetool.exe purge
+  --root` → `KidsMode-Setup.exe install com.kidsmode.app --root <installdir> --am
+  --confirm-command` → restore the backup if no exe is there → restore the shortcut → start the
+  exe → delete the temp copies and itself. It reuses `quitSession()`, so a restart is also a
+  parent-closed session (no break owed) and the taskbar is restored.
   `shortcut: if power dies between exit and install, nothing relaunches Kids Mode; upgrade is a
   run-once Run key entry, only if a real family hits it.`
 - No token ever ships in the app (anonymous 60 req/h/IP, one GET a day); GitHub 403s a request

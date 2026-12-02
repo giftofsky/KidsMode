@@ -18,7 +18,9 @@ struct UpdateInfo
     QString assetUrl;         // https download URL for KidsMode-Setup.exe
     QString sha256;           // lowercase hex; empty when GitHub sent no digest
 
-    static UpdateInfo load(const QString &path);
+    // The cache is a cache, not evidence: an offer at or below currentVersion is dropped here,
+    // so a successful update clears its own dot and an edited file can never offer a downgrade.
+    static UpdateInfo load(const QString &path, const QString &currentVersion);
     bool save(const QString &path) const;
 
     QJsonObject toJson() const;

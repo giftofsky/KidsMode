@@ -57,7 +57,7 @@ UpdateInfo UpdateInfo::fromJson(const QJsonObject &object)
     return info;
 }
 
-UpdateInfo UpdateInfo::load(const QString &path)
+UpdateInfo UpdateInfo::load(const QString &path, const QString &currentVersion)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
@@ -65,7 +65,15 @@ UpdateInfo UpdateInfo::load(const QString &path)
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
     if (!document.isObject())
         return {};
-    return fromJson(document.object());
+    UpdateInfo info = fromJson(document.object());
+    // Same rule parseReleaseJson applies to a live answer, applied to the cache: not newer
+    // (or unparseable) is no offer. This is what clears the dot right after an update,
+    // instead of leaving it up to the next check up to 20 h later.
+    if (!info.availableVersion.isEmpty()
+        && QVersionNumber::fromString(info.availableVersion)
+               <= QVersionNumber::fromString(currentVersion))
+        return {};
+    return info;
 }
 
 bool UpdateInfo::save(const QString &path) const

@@ -314,7 +314,7 @@ bool SessionController::start()
 
     // Backlog 007: yesterday's cached answer shows its dot before any network exists today, and
     // the first check waits five seconds so the tiles never wait on a slow line.
-    m_update = UpdateInfo::load(UpdateInfo::defaultPath());
+    m_update = UpdateInfo::load(UpdateInfo::defaultPath(), QCoreApplication::applicationVersion());
     if (isNewerThanThis(m_update.availableVersion))
         m_launcher->setUpdateAvailable(m_update.availableVersion);
     scheduleDailyCheck();
@@ -1065,14 +1065,27 @@ void SessionController::installAndRestart()
 
     const QString cmdPath = QDir::temp().filePath(QStringLiteral("kidsmode-update.cmd"));
     const QString installDir = QCoreApplication::applicationDirPath();
+    // IFW's `install` refuses a root that already holds an installation (TargetDirectoryInUse)
+    // — proven headless — so an update must purge first. Purge also removes the Startup-folder
+    // shortcut, and a headless install defaults that box OFF, so the shortcut is carried across
+    // by hand; the exe is backed up in case the install itself fails after the purge.
     const QString script = QStringLiteral(
         "@echo off\r\n"
         ":wait\r\n"
         "tasklist /FI \"PID eq %1\" | findstr /C:\"%1\" >nul 2>&1\r\n"
         "if not errorlevel 1 (ping -n 2 127.0.0.1 >nul & goto :wait)\r\n"
+        "copy /y \"%3\\KidsMode.exe\" \"%TEMP%\\KidsMode-prev.exe\" >nul 2>&1\r\n"
+        "xcopy /y /i \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\"
+        "Kids Mode*.lnk\" \"%TEMP%\\KidsModeStartup\\\" >nul 2>&1\r\n"
+        "\"%3\\maintenancetool.exe\" purge --root \"%3\" --am --confirm-command >nul 2>&1\r\n"
         "\"%2\" install com.kidsmode.app --root \"%3\" --am --confirm-command\r\n"
+        "if not exist \"%3\\KidsMode.exe\" copy /y \"%TEMP%\\KidsMode-prev.exe\" "
+        "\"%3\\KidsMode.exe\" >nul 2>&1\r\n"
+        "xcopy /y \"%TEMP%\\KidsModeStartup\\*.lnk\" "
+        "\"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\\" >nul 2>&1\r\n"
         "start \"\" \"%3\\KidsMode.exe\"\r\n"
-        "del \"%~f0\" \"%2\" >nul 2>&1\r\n");
+        "rd /s /q \"%TEMP%\\KidsModeStartup\" >nul 2>&1\r\n"
+        "del \"%~f0\" \"%2\" \"%TEMP%\\KidsMode-prev.exe\" >nul 2>&1\r\n");
 
     QFile scriptFile(cmdPath);
     if (!scriptFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
