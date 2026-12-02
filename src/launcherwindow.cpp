@@ -715,14 +715,15 @@ void LauncherWindow::setUpdateAvailable(const QString &version)
                                           : tr("Parent"));
     if (has && m_pages->currentIndex() == 0)
         pulseUpdateDot();
-    has ? m_updateBlink.start(45000) : m_updateBlink.stop();
+    has ? m_updateBlink.start(300000) : m_updateBlink.stop();
 }
 
-// A 20 s burst: ten 2 s breaths (dim to 20% and back, evenly). It fires when the tiles appear
-// and every 45 s after — long enough for a curious child to notice and fetch a grown-up, slow
-// enough that it reads as a wave, not an alarm (a hard blink trains staring and nagging; WCAG
-// 2.3.1 exists). pulseUpdateDot no-ops off the tiles, so the lock, break and parent pages stay
-// quiet.
+// A 20 s burst: ten 2 s breaths (dim to 20% and back, evenly). It fires when the tiles appear and
+// every 5 min after — the moment that matters is entering the launcher (back from a game), which
+// pulses on its own; the timer only covers a child who sits on the tiles. Long enough for a
+// curious child to notice and fetch a grown-up, slow enough that it reads as a wave, not an alarm
+// (a hard blink trains staring and nagging; WCAG 2.3.1 exists). pulseUpdateDot no-ops off the
+// tiles, so the lock, break and parent pages stay quiet.
 void LauncherWindow::pulseUpdateDot()
 {
     if (!m_updateDot->isVisible())
