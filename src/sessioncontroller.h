@@ -8,6 +8,7 @@
 
 #include "policy.h"
 #include "state.h"
+#include "updatechecker.h"
 
 class HudWindow;
 class LauncherWindow;
@@ -42,6 +43,12 @@ private:
     void onTick();
     void onPinSubmitted(const QString &pin);
     void addTime();
+    void quitSession();
+    void checkForUpdates();
+    void scheduleDailyCheck();
+    void onChecked(const UpdateInfo &info, bool networkOk);
+    void startUpdateDownload();
+    void installAndRestart();
     bool suspendChild();
     void resumeChild();
     void save();
@@ -66,6 +73,9 @@ private:
     QElapsedTimer m_childTimer;
     QTimer m_windowPoll;
     QTimer m_guard;
+    UpdateChecker m_updater;             // the app's only network use (backlog 007)
+    UpdateInfo m_update;                 // what update.json knew at start, plus fresh checks
+    QTimer m_updateTimer;                // single-shot, re-armed for 13:00 after every fire
     QSet<quintptr> m_windowsBefore;
     quintptr m_childWindow = 0; // HWND kept on top of the backdrop
     qint64 m_windowPid = 0;     // process that owns that window

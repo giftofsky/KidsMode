@@ -4,8 +4,10 @@
 
 #include <QApplication>
 #include <QCloseEvent>
+#include <QEasingCurve>
 #include <QEvent>
 #include <QFileInfo>
+#include <QGraphicsOpacityEffect>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -13,6 +15,7 @@
 #include <QMouseEvent>
 #include <QPair>
 #include <QProgressBar>
+#include <QPropertyAnimation>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStackedWidget>
@@ -254,6 +257,18 @@ void LauncherWindow::buildTilesPage()
     parent->setCursor(Qt::PointingHandCursor);
     parent->setStyleSheet(parentButtonStyle());
     connect(parent, &QPushButton::clicked, this, &LauncherWindow::parentRequested);
+    m_parentButton = parent;
+
+    // The "a grown-up can check for something new" dot (backlog 007). A child cannot pass the
+    // keypad but very reliably fetches a grown-up, so this is the whole kid-side of the update
+    // feature: the one functional exception to the no-badges rule, and the size of a period.
+    m_updateDot = new QLabel(QStringLiteral("\u25cf"), parent);
+    m_updateDot->setStyleSheet(QStringLiteral(
+        "QLabel{color:#5b8ec9;background:transparent;font-size:14px;font-weight:700;}"));
+    m_updateDot->setAlignment(Qt::AlignCenter);
+    m_updateDot->setFixedSize(18, 18);
+    m_updateDot->move(132 - 18, 0); // the button is fixed-size, so once is enough
+    m_updateDot->hide();
 
     auto *bottom = new QHBoxLayout;
     bottom->setSpacing(12);
@@ -387,6 +402,59 @@ void LauncherWindow::buildLockPage()
     quit->setStyleSheet(secondary);
     connect(quit, &QPushButton::clicked, this, &LauncherWindow::quitRequested);
     parentLayout->addWidget(quit, 0, Qt::AlignCenter);
+
+    // Backlog 007: the parent sees the real update offer the moment the PIN passes. The button
+    // appears only while update.json (or a fresh check) knows a newer version.
+    m_updateButton = new QPushButton(parentPage);
+    m_updateButton->setFixedSize(340, 64);
+    m_updateButton->setCursor(Qt::PointingHandCursor);
+    m_updateButton->setStyleSheet(QStringLiteral(
+        "QPushButton{background:#5b8ec9;color:#ffffff;border:0;border-radius:20px;"
+        "font-size:20px;font-weight:600;}"
+        "QPushButton:pressed{background:#4a7cb5;}"));
+    connect(m_updateButton, &QPushButton::clicked, this, &LauncherWindow::updateRequested);
+    m_updateButton->hide();
+    parentLayout->addWidget(m_updateButton, 0, Qt::AlignCenter);
+
+    // The download's progress and verdict, on the same page the parent already unlocked:
+    // installing should never walk them back through the keypad.
+    m_updateBox = new QWidget(parentPage);
+    auto *updateLayout = new QVBoxLayout(m_updateBox);
+    updateLayout->setContentsMargins(0, 0, 0, 0);
+    updateLayout->setSpacing(10);
+    m_updateBar = new QProgressBar(m_updateBox);
+    m_updateBar->setRange(0, 100);
+    m_updateBar->setTextVisible(false);
+    m_updateBar->setFixedSize(340, 14);
+    m_updateBar->setStyleSheet(QStringLiteral(
+        "QProgressBar{border:0;border-radius:7px;background:#efe6d5;}"
+        "QProgressBar::chunk{border-radius:7px;background:#5b8ec9;}"));
+    updateLayout->addWidget(m_updateBar, 0, Qt::AlignHCenter);
+    m_updateStatus = new QLabel(m_updateBox);
+    m_updateStatus->setAlignment(Qt::AlignCenter);
+    m_updateStatus->setStyleSheet(QStringLiteral("font-size:16px;color:#6b5f52;"));
+    updateLayout->addWidget(m_updateStatus);
+    auto *updateButtons = new QHBoxLayout;
+    updateButtons->setSpacing(12);
+    m_updateInstall = new QPushButton(tr("Install and restart"), m_updateBox);
+    m_updateInstall->setFixedSize(200, 56);
+    m_updateInstall->setCursor(Qt::PointingHandCursor);
+    m_updateInstall->setStyleSheet(secondary);
+    connect(m_updateInstall, &QPushButton::clicked, this,
+            &LauncherWindow::updateInstallRequested);
+    updateButtons->addWidget(m_updateInstall);
+    m_updateLater = new QPushButton(tr("Later"), m_updateBox);
+    m_updateLater->setFixedSize(120, 56);
+    m_updateLater->setCursor(Qt::PointingHandCursor);
+    m_updateLater->setStyleSheet(secondary);
+    connect(m_updateLater, &QPushButton::clicked, this, [this] {
+        m_updateBox->hide();
+        emit updateLater();
+    });
+    updateButtons->addWidget(m_updateLater);
+    updateLayout->addLayout(updateButtons);
+    m_updateBox->hide();
+    parentLayout->addWidget(m_updateBox, 0, Qt::AlignCenter);
 
     // Only the launcher's Parent gate can be backed out of; on the lock screen there is nothing
     // to go back to but being locked.
@@ -545,6 +613,7 @@ void LauncherWindow::showTiles()
     m_pinMessage->clear();
     updateDots();
     m_pages->setCurrentIndex(0);
+    pulseUpdateDot();
 }
 
 // The break page holds no keys a child needs: the countdown ends on its own. Focus goes to the
@@ -626,8 +695,70 @@ void LauncherWindow::showParentChoices()
     // One parent menu for both doors: a gate has no top-up (time is left) and can be cancelled.
     m_topUp->setVisible(!m_gateMode);
     m_parentCancel->setVisible(m_gateMode);
+    m_updateButton->setVisible(!m_updateVersion.isEmpty());
+    m_updateButton->setText(tr("Update to v%1").arg(m_updateVersion));
+    m_updateBox->hide(); // a finished or abandoned download never reappears on its own
     m_lockPages->setCurrentIndex(1);
     setFocus(Qt::OtherFocusReason); // so Escape cancels a gate from here too
+}
+
+void LauncherWindow::setUpdateAvailable(const QString &version)
+{
+    m_updateVersion = version;
+    const bool has = !version.isEmpty();
+    m_updateDot->setVisible(has);
+    // The dot's meaning for a screen reader: "show a grown-up", never the word "update" -
+    // a kid-facing screen does not explain what an update is.
+    m_parentButton->setAccessibleName(has ? tr("Parent. A grown-up can check for something new.")
+                                          : tr("Parent"));
+    if (has && m_pages->currentIndex() == 0)
+        pulseUpdateDot();
+}
+
+// One gentle pulse when the launcher appears, then just the quiet dot. Never a blink: a
+// permanently flashing thing on a child's screen trains frantic behaviour (and WCAG 2.3.1
+// exists), while a dot still means something on day thirty.
+void LauncherWindow::pulseUpdateDot()
+{
+    if (!m_updateDot->isVisible())
+        return;
+    if (!m_updatePulse) {
+        auto *effect = new QGraphicsOpacityEffect(m_updateDot);
+        m_updateDot->setGraphicsEffect(effect);
+        // Qt 6 dropped key values from animations, so the 1 → 0.2 → 1 shape is two runs in a
+        // chain: dim, then come back. The second one only ever starts from the first's finish().
+        auto *dim = new QPropertyAnimation(effect, "opacity", effect);
+        dim->setDuration(800);
+        dim->setStartValue(1.0);
+        dim->setEndValue(0.2);
+        dim->setEasingCurve(QEasingCurve::InOutSine);
+        auto *back = new QPropertyAnimation(effect, "opacity", effect);
+        back->setDuration(800);
+        back->setStartValue(0.2);
+        back->setEndValue(1.0);
+        back->setEasingCurve(QEasingCurve::InOutSine);
+        connect(dim, &QPropertyAnimation::finished, back,
+                [back] { back->start(); }); // start() takes an argument: not slot-compatible
+        m_updatePulse = dim;
+    }
+    m_updatePulse->stop();
+    m_updatePulse->start();
+}
+
+void LauncherWindow::showUpdateProgress(int percent)
+{
+    m_updateBox->show();
+    m_updateBar->setValue(percent);
+    m_updateStatus->setText(tr("Downloading... %1%").arg(percent));
+    m_updateInstall->hide();
+}
+
+void LauncherWindow::showUpdateResult(bool ok, const QString &message)
+{
+    m_updateBox->show();
+    m_updateBar->setValue(ok ? 100 : 0);
+    m_updateStatus->setText(ok ? tr("Downloaded. Kids Mode will close and restart.") : message);
+    m_updateInstall->setVisible(ok);
 }
 
 void LauncherWindow::showPinError(const QString &message)

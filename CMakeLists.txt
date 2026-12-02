@@ -25,6 +25,8 @@ add_library(KidsModeCore STATIC
     src/state.h
     src/pin.cpp
     src/pin.h
+    src/updatechecker.cpp
+    src/updatechecker.h
 )
 target_include_directories(KidsModeCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(KidsModeCore PUBLIC Qt6::Core Qt6::Network)
@@ -51,7 +53,7 @@ target_compile_definitions(KidsMode PRIVATE KIDSMODE_VERSION="${PROJECT_VERSION}
 
 enable_testing()
 
-foreach(test_name tst_sessiontimer tst_policy tst_state tst_pin)
+foreach(test_name tst_sessiontimer tst_policy tst_state tst_pin tst_update)
     qt_add_executable(${test_name} tests/${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE KidsModeCore Qt6::Test)
     add_test(NAME ${test_name} COMMAND ${test_name})

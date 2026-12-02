@@ -32,8 +32,13 @@ a family tool for a shared PC, not surveillance or a walled garden.
 - **Approved apps only.** Add them by name from the Start Menu — the same names and icons
   Windows shows — or point at an `.exe`. Store games like Math Kids or Coloring Book work too.
 - **A parent way out**, always: a small **Parent** button (or a two-second hold on the time bar).
-- **Everything logged, nothing phoned home.** `kidsmode.log` records every launch and state
-  change. There is no network, no telemetry, no account.
+- **Quiet updates.** Once a day Kids Mode asks GitHub whether a newer version exists. If it does,
+  a small blue dot appears on the **Parent** button — that is all a child ever sees. Behind the
+  PIN, a parent reads the version, downloads it, and the download is checked against the release's
+  own SHA-256 before anything installs — and nothing installs without the parent's button press.
+- **Everything logged, almost nothing phoned home.** `kidsmode.log` records every launch and state
+  change. The one network use is that daily update check (anonymous, no token, no account); the
+  download starts only when a parent presses the button. No telemetry, no account.
 
 ## Where the numbers come from
 

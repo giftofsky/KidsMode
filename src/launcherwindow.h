@@ -8,6 +8,7 @@
 class QGridLayout;
 class QLabel;
 class QProgressBar;
+class QPropertyAnimation;
 class QPushButton;
 class QStackedWidget;
 
@@ -29,6 +30,12 @@ public:
     void showPinError(const QString &message);
     void setBreakRemaining(int secondsLeft, int totalSeconds);
 
+    // Update-over-the-air (backlog 007): the dot on the footer Parent button, and the parent
+    // page's Update button plus its progress row. version == "" means nothing is known.
+    void setUpdateAvailable(const QString &version);
+    void showUpdateProgress(int percent);
+    void showUpdateResult(bool ok, const QString &message);
+
     void setTopmost(bool on);
     void setAssertFocus(bool on);
 
@@ -40,6 +47,9 @@ signals:
     void settingsRequested();
     void addTimeRequested();
     void quitRequested();
+    void updateRequested();
+    void updateLater();
+    void updateInstallRequested();
 
 protected:
     bool event(QEvent *event) override;
@@ -56,6 +66,7 @@ private:
     void appendPinDigit(const QString &digit);
     void updateDots();
     void applyTopmost();
+    void pulseUpdateDot();
 
     QStackedWidget *m_pages = nullptr;
     QStackedWidget *m_lockPages = nullptr;
@@ -69,6 +80,16 @@ private:
     QPushButton *m_gateCancel = nullptr;   // keypad page, gate only
     QPushButton *m_parentCancel = nullptr; // choices page, gate only
     QPushButton *m_topUp = nullptr;        // choices page, lock screen only
+    QPushButton *m_parentButton = nullptr; // footer, the one that can grow a dot
+    QLabel *m_updateDot = nullptr;         // "a grown-up can check for something new"
+    QPropertyAnimation *m_updatePulse = nullptr;
+    QPushButton *m_updateButton = nullptr; // choices page, only while an update is known
+    QWidget *m_updateBox = nullptr;        // choices page: progress bar, status, Install/Later
+    QProgressBar *m_updateBar = nullptr;
+    QLabel *m_updateStatus = nullptr;
+    QPushButton *m_updateInstall = nullptr;
+    QPushButton *m_updateLater = nullptr;
+    QString m_updateVersion;
     QString m_pin;
     bool m_gateMode = false;
     bool m_assertFocus = false;

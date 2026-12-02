@@ -36,8 +36,13 @@ or shell replacement. Say the same sentence in the README and the settings dialo
   hidden (time is left) and **Cancel** shown. Without the gate there is no way out. A wrong PIN
   stays on the keypad and says so inline.
 - Warnings at 5 and 1 minute, amber. Never pure red.
+- Quiet updates (see Updates): one anonymous GitHub Releases check a day; a newer version puts a
+  soft-blue dot on the footer **Parent** button (one gentle pulse, never a blink) and an **Update
+  to v0.N.0** button on the parent page. Download + sha256 check + a parent's press — nothing
+  installs by itself.
 - Everything the app does is logged to `kidsmode.log`. No telemetry.
-- Single child account, primary screen only, no network.
+- Single child account, primary screen only. One network use: the daily update check — anonymous,
+  no token in the app, and the download starts only on a parent's press.
 
 ## Wiring
 
@@ -51,6 +56,7 @@ or shell replacement. Say the same sentence in the README and the settings dialo
 | `LauncherWindow` | tiles, time bar, lock keypad; emits `appRequested`, `parentRequested`, `pinSubmitted`, `addTimeRequested`, `quitRequested` |
 | `HudWindow` | remaining time + Home; emits `homeRequested` |
 | `SettingsDialog` | PIN, budget, app list; returns a `Policy` |
+| `UpdateChecker` | the one GET a day, the setup download, the sha256 check |
 
 ## State machine
 
@@ -157,6 +163,33 @@ Rules:
 - Warnings at 5 and 1 minute, re-armed when the parent adds time.
 - `budgetSeconds == 0` is no time, not unlimited. The spin box floor is 5 minutes.
 
+## Updates
+
+- `UpdateInfo::parseReleaseJson` (pure, headless-tested) is the whole decision: GitHub's
+  `/releases/latest` JSON in, offer-or-nothing out. No `v`, `QVersionNumber` compare (no
+  downgrades, `0.6` == `0.6.0` never nags), the `KidsMode-Setup.exe` asset must be `https:`, and
+  its `digest` (`sha256:<hex>`) is stored lowercased. A newer tag without the asset offers nothing.
+- Timing: at start the cached `update.json` shows its dot immediately; a fresh check runs 5 s later
+  only when the cache is older than 20 h, plus daily at 13:00 (`m_updateTimer`, re-armed after
+  every fire). Failure is log-only and leaves `lastCheckEpoch` unstamped, so the next start
+  retries. Offline is a normal day; the child sees nothing either way.
+- The kid side is the dot on the existing Parent button (`setUpdateAvailable`) — one PIN gate
+  invariant kept. `pulseUpdateDot()` is one gentle ~1.6 s pulse when the tiles appear (two chained
+  opacity runs — Qt 6 dropped key values from animations), never a blink.
+- The parent page (both doors) grows **Update to v0.N.0** → download with progress → sha256 vs the
+  stored digest (mismatch deletes the file) → **Install and restart** / **Later** (Later cancels an
+  in-flight download).
+- `installAndRestart()` cannot replace a running exe, so it writes a detached cmd helper that
+  waits for this PID, runs the installer headless
+  (`KidsMode-Setup.exe install com.kidsmode.app --root <installdir> --am --confirm-command`),
+  starts whatever `KidsMode.exe` is then there — new if the install worked, old if it did not —
+  and deletes itself. It reuses `quitSession()`, so a restart is also a parent-closed session
+  (no break owed) and the taskbar is restored.
+  `shortcut: if power dies between exit and install, nothing relaunches Kids Mode; upgrade is a
+  run-once Run key entry, only if a real family hits it.`
+- No token ever ships in the app (anonymous 60 req/h/IP, one GET a day); GitHub 403s a request
+  without a `User-Agent`.
+
 ## Files
 
 Both in `QStandardPaths::AppDataLocation` (`%APPDATA%\KidsMode\`); the app writes them
@@ -166,6 +199,7 @@ unelevated:
 |---|---|
 | `policy.json` | PBKDF2 salt + hash + iterations, `budgetSeconds`, `breakEverySeconds` (0 = off), `breakSeconds`, apps (`exePath`, `args`, Windows `name`, optional `shownName`) |
 | `state.json` | `date`, `secondsUsed`, `bonusSeconds`, `secondsSinceBreak`, `failedPins`, `failedPinUntilEpoch`, `childPid`, `childExe` |
+| `update.json` | the last update check: `lastCheckEpoch`, `availableVersion`, `assetUrl`, `sha256` (a cache, not evidence) |
 | `kidsmode.log` | every state change, launch and child event; rotates to `.1` at 1 MB |
 | `browser-profile/` | the profile Chrome/Edge start with, so we own their process |
 
@@ -278,7 +312,8 @@ src/appicon.*             tile icons: shell jumbo logo for Store apps, exe icon 
 src/state.*               state.json
 src/sessiontimer.*        injected clock, tick accounting
 src/pin.*                 PBKDF2, lockout schedule
-tests/                    QTest: timer, policy/state, pin
+src/updatechecker.*       the daily GitHub check, the download, the checksum (the only network use)
+tests/                    QTest: timer, policy/state, pin, update parse/verify
 ```
 
 ## Build
@@ -301,8 +336,8 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
   then release as `v<that number>`.
 - `KidsModeCore` is a static lib (no Widgets) so the tests stay headless. The `KidsMode` target
   is `qt_add_executable(... WIN32 ...)` — without `WIN32` every launch flashes a console.
-- `QPasswordDigestor` is in QtNetwork, so `KidsModeCore` links `Qt6::Network`. Nothing in the app
-  needs networking.
+- `QPasswordDigestor` is in QtNetwork, so `KidsModeCore` links `Qt6::Network`. The only code that
+  actually opens a socket is `UpdateChecker`.
 - Windows headers: `WIN32_LEAN_AND_MEAN` + `NOMINMAX`, included **after** all Qt headers and only
   in `.cpp` files. `sessioncontroller.cpp` (orphan cleanup) and `appicon.cpp` (shell icon lookup,
   which is why `KidsMode` links `shell32` + `comctl32`) need them.

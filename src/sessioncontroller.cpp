@@ -8,7 +8,9 @@
 #include <QPair>
 #include <QPushButton>
 #include <QStandardPaths>
+#include <QTime>
 #include <QVector>
+#include <QVersionNumber>
 
 #include "hudwindow.h"
 #include "launcherwindow.h"
@@ -33,6 +35,12 @@ namespace {
 // How long before a break the strip starts saying so. A transition a child did not see coming is
 // the one that ends in tears.
 constexpr int kBreakHeadsUpSeconds = 120;
+
+bool isNewerThanThis(const QString &version)
+{
+    return QVersionNumber::fromString(version)
+        > QVersionNumber::fromString(QLatin1String(KIDSMODE_VERSION));
+}
 
 void killIfSameImage(qint64 pid, const QString &exePath)
 {
@@ -208,15 +216,25 @@ SessionController::SessionController(LauncherWindow *launcher, HudWindow *hud, Q
     connect(m_launcher, &LauncherWindow::addTimeRequested, this, &SessionController::addTime);
     connect(m_launcher, &LauncherWindow::quitRequested, this, [this] {
         qCInfo(kidsmode) << "quit requested";
-        // A parent ending the session on purpose is not a child dodging a break, which is the only
-        // reason the break clock is saved: a kill or a reboot still leaves one owed. The break that
-        // belonged to this session is over with it, so the next one starts on the tiles.
-        m_usage.secondsSinceBreak = 0;
-        save();
-        // Deferred, not a direct qApp->quit(): called while a click is still being dispatched
-        // here the direct call is swallowed and the loop never returns (seen on this machine
-        // with Qt 6.11; a plain test app quits fine). exit() from a timer fires reliably.
-        QTimer::singleShot(0, qApp, [] { qApp->exit(0); });
+        quitSession();
+    });
+    connect(m_launcher, &LauncherWindow::updateRequested, this,
+            &SessionController::startUpdateDownload);
+    connect(m_launcher, &LauncherWindow::updateLater, this,
+            [this] { m_updater.cancelDownload(); });
+    connect(m_launcher, &LauncherWindow::updateInstallRequested, this,
+            &SessionController::installAndRestart);
+    connect(&m_updater, &UpdateChecker::checked, this, &SessionController::onChecked);
+    connect(&m_updater, &UpdateChecker::downloadProgress, m_launcher,
+            &LauncherWindow::showUpdateProgress);
+    connect(&m_updater, &UpdateChecker::downloadReady, this, [this](bool ok,
+                                                                     const QString &message) {
+        qCInfo(kidsmode) << "update download" << (ok ? "ready" : "not ready") << message;
+        m_launcher->showUpdateResult(ok, message);
+    });
+    connect(&m_updateTimer, &QTimer::timeout, this, [this] {
+        checkForUpdates();
+        scheduleDailyCheck();
     });
     connect(m_hud, &HudWindow::homeRequested, this, &SessionController::goHome);
 
@@ -292,6 +310,15 @@ bool SessionController::start()
     else
         enterLauncher();
     m_guard.start(); // keeps our windows on top for the whole session
+
+    // Backlog 007: yesterday's cached answer shows its dot before any network exists today, and
+    // the first check waits five seconds so the tiles never wait on a slow line.
+    m_update = UpdateInfo::load(UpdateInfo::defaultPath());
+    if (isNewerThanThis(m_update.availableVersion))
+        m_launcher->setUpdateAvailable(m_update.availableVersion);
+    scheduleDailyCheck();
+    if (QDateTime::currentSecsSinceEpoch() - m_update.lastCheckEpoch > 20 * 3600)
+        QTimer::singleShot(5000, this, &SessionController::checkForUpdates);
     return true;
 }
 
@@ -960,4 +987,101 @@ void SessionController::killOrphan()
         killIfSameImage(m_usage.childPid, m_usage.childExe);
     m_usage.childPid = 0;
     m_usage.childExe.clear();
+}
+
+// One door for both ways a parent ends the session: Quit, and an update's restart. A grown-up
+// closing the session on purpose is not a child dodging a break, which is the only reason the
+// break clock is saved - a kill or a reboot still leaves one owed.
+void SessionController::quitSession()
+{
+    m_usage.secondsSinceBreak = 0;
+    save();
+    // Deferred, not a direct qApp->quit(): called while a click is still being dispatched
+    // here the direct call is swallowed and the loop never returns (seen on this machine
+    // with Qt 6.11; a plain test app quits fine). exit() from a timer fires reliably.
+    QTimer::singleShot(0, qApp, [] { qApp->exit(0); });
+}
+
+void SessionController::checkForUpdates()
+{
+    qCInfo(kidsmode) << "update check";
+    m_updater.check(QLatin1String(KIDSMODE_VERSION));
+}
+
+// The fixed daily time the parent asked for: next local 13:00, re-armed after every fire.
+// If the app was closed at 13:00, the five-second check in start() catches up on the next run.
+void SessionController::scheduleDailyCheck()
+{
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    QDateTime next(QDate::currentDate(), QTime(13, 0));
+    if (next.toSecsSinceEpoch() <= now)
+        next = next.addDays(1);
+    m_updateTimer.start(static_cast<int>((next.toSecsSinceEpoch() - now) * 1000));
+}
+
+void SessionController::onChecked(const UpdateInfo &info, bool networkOk)
+{
+    if (!networkOk) {
+        // Silent by design: offline is a normal day for a kid laptop. The epoch stays unstamped,
+        // so the next start retries.
+        qCInfo(kidsmode) << "update check failed (offline?)";
+        return;
+    }
+
+    m_update = info; // a fresh record, so an update that arrived since the last cache is kept
+    m_update.lastCheckEpoch = QDateTime::currentSecsSinceEpoch();
+    if (!m_update.save(UpdateInfo::defaultPath()))
+        qWarning("KidsMode: could not save update.json");
+    m_launcher->setUpdateAvailable(m_update.availableVersion);
+    qCInfo(kidsmode) << "update check:"
+                     << (m_update.availableVersion.isEmpty() ? QStringLiteral("up to date")
+                                                             : m_update.availableVersion);
+}
+
+void SessionController::startUpdateDownload()
+{
+    qCInfo(kidsmode) << "update download requested";
+    m_updater.download(m_update);
+}
+
+// The classic wait-then-install helper: a running exe cannot be replaced, so a detached cmd
+// waits for this PID to vanish, runs the installer headless over the install directory, and
+// starts whatever is there - the new version if the install worked, the old one if it did not.
+// Kids Mode must always come back.
+void SessionController::installAndRestart()
+{
+    const QString setup = m_updater.downloadPath();
+    if (!QFileInfo::exists(setup)) {
+        qCWarning(kidsmode) << "update install: no downloaded file";
+        return;
+    }
+
+    const QString cmdPath = QDir::temp().filePath(QStringLiteral("kidsmode-update.cmd"));
+    const QString installDir = QCoreApplication::applicationDirPath();
+    const QString script = QStringLiteral(
+        "@echo off\r\n"
+        ":wait\r\n"
+        "tasklist /FI \"PID eq %1\" | findstr /C:\"%1\" >nul 2>&1\r\n"
+        "if not errorlevel 1 (ping -n 2 127.0.0.1 >nul & goto :wait)\r\n"
+        "\"%2\" install com.kidsmode.app --root \"%3\" --am --confirm-command\r\n"
+        "start \"\" \"%3\\KidsMode.exe\"\r\n"
+        "del \"%~f0\" \"%2\" >nul 2>&1\r\n");
+
+    QFile scriptFile(cmdPath);
+    if (!scriptFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        qCWarning(kidsmode) << "update install: could not write the helper";
+        return;
+    }
+    scriptFile.write(script.arg(QCoreApplication::applicationPid())
+                         .arg(QDir::toNativeSeparators(setup),
+                              QDir::toNativeSeparators(installDir))
+                         .toLatin1()); // the whole script is ASCII
+    scriptFile.close();
+
+    if (!QProcess::startDetached(QStringLiteral("cmd.exe"), {QStringLiteral("/c"), cmdPath})) {
+        qCWarning(kidsmode) << "update install: the helper did not start";
+        return; // stay running; the offer stays on the parent page
+    }
+    qCInfo(kidsmode) << "update: installing and restarting";
+    quitSession();
 }
