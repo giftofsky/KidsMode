@@ -713,6 +713,11 @@ void LauncherWindow::setUpdateAvailable(const QString &version)
     // a kid-facing screen does not explain what an update is.
     m_parentButton->setAccessibleName(has ? tr("Parent. A grown-up can check for something new.")
                                           : tr("Parent"));
+    // The tooltip is for the grown-up who hovers: the version and the way in, in one calm line.
+    // No update → no tooltip at all.
+    m_parentButton->setToolTip(
+        has ? tr("Kids Mode v%1 is available.\nA grown-up can install it after the PIN.").arg(version)
+            : QString());
     if (has && m_pages->currentIndex() == 0)
         pulseUpdateDot();
     has ? m_updateBlink.start(300000) : m_updateBlink.stop();

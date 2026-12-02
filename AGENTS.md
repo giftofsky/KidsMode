@@ -180,7 +180,9 @@ Rules:
   5 min while an update is known (`m_updateBlink` — the entry pulse is the one that matters, the
   timer only covers a child sitting on the tiles; it no-ops on the other pages) — never a hard
   blink. The burst is deliberately long enough for a curious child to notice and fetch a grown-up:
-  a lazy parent may never look at the launcher, the child is the messenger.
+  a lazy parent may never look at the launcher, the child is the messenger. Hovering the button
+  shows a tooltip naming the version ("Kids Mode v0.N.0 is available…") — only while an update is
+  known.
 - The parent page (both doors) grows **Update to v0.N.0** → download with progress → sha256 vs the
   stored digest (mismatch deletes the file) → **Install and restart** / **Later** (Later cancels an
   in-flight download).
