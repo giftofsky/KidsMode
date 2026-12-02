@@ -77,7 +77,9 @@ if (Invoke-Tool git -C $root status --porcelain -- $meta) {
 # 7. Tag the commit this build came from, and push both before the release: --verify-tag refuses
 #    a tag GitHub has never seen (otherwise GitHub invents one at a newer commit than the exe).
 if (-not (Invoke-Tool git -C $root tag -l $Tag)) {
-    Invoke-Tool git -C $root tag -a $Tag -m "Kids Mode $Tag" | Out-Null
+    # long forms only: "-a" would prefix-match Invoke-Tool's own $Args parameter and then "-C"
+    # fails to bind; a single-dash short option is a landmine in this helper.
+    Invoke-Tool git -C $root tag --annotate $Tag --message "Kids Mode $Tag" | Out-Null
 }
 Invoke-Tool git -C $root push origin HEAD | Out-Null
 Invoke-Tool git -C $root push origin $Tag | Out-Null
