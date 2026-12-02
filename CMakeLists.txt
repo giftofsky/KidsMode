@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.21)
 # (build-installer.ps1 reads it back out of the built exe, so a build cannot claim a version
 # the binary does not carry).
 # All three components: project(VERSION 0.4) leaves PATCH empty and rc.exe rejects FILEVERSION 0,4,,0.
-project(KidsMode VERSION 0.6.1 LANGUAGES CXX)
+project(KidsMode VERSION 1.0.0 LANGUAGES CXX)
 
 string(REPLACE "." "," APP_VERSION_QUAD "${PROJECT_VERSION}")
 configure_file(resources/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/version.rc @ONLY)
