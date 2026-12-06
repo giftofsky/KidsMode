@@ -47,6 +47,9 @@ foreach ($meta in @((Join-Path $PSScriptRoot "config.xml"),
                     (Join-Path $PSScriptRoot "packages\com.kidsmode.app\meta\package.xml"))) {
     $xml = [IO.File]::ReadAllText($meta)
     $new = [regex]::Replace($xml, '<Version>[^<]*</Version>', "<Version>$Version</Version>")
+    if ($meta.EndsWith("config.xml")) {   # the title bar carries the version too: <Title> + IFW's own "Setup"
+        $new = [regex]::Replace($new, '<Title>[^<]*</Title>', "<Title>Kids Mode $Version</Title>")
+    }
     if ($new -ne $xml) {
         [IO.File]::WriteAllText($meta, $new)
         "version $Version written to $([IO.Path]::GetFileName($meta))"

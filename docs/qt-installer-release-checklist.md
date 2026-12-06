@@ -131,6 +131,43 @@ properties, and `<Version>` in both metadata files is rewritten at pack time fro
     real and purging afterwards — read the checkbox instead of clicking Finish if launching the app
     would take over the machine you are testing on.
 
+28. **A second release cannot be installed over the first one, by default.** IFW refuses a target
+    folder that already holds an installation (`TargetDirectoryInUse`: "The directory you selected
+    already exists and contains an installation"), and it checks in **two** places: the target-page
+    `validatePage` and again at install time. Both are skipped only when `config.xml` has
+    `<RemoveTargetDir>false</RemoveTargetDir>` — the built-in page's own check is gated on that value
+    too, so a custom target page alone does not help. The cost of `false`: uninstall leaves the
+    folder behind, and `purge` stops cleaning the maintenance tool (see 29).
+29. **`purge` does not leave an empty folder, and the command-line install refuses anything that
+    looks installed.** What IFW looks for is `maintenancetool.exe`; purge also leaves
+    `maintenancetool.exe.new`, `installerResources/` and (with `RemoveTargetDir` true)
+    `InstallationLog.txt`. A script that updates in place must delete all of them after purging —
+    if it deletes only the log, `install` fails with the same refusal and the failure is silent
+    unless the log is kept.
+30. **XML comments cannot contain `--`.** Writing `install --root` inside a `<!-- -->` in
+    `config.xml` kills `binarycreator` with `Expected '>', but got '[a-zA-Z]'` and a line number
+    pointing at the comment's end, not at the dashes.
+31. **Adding your own target-directory page does not remove IFW's.** `addWizardPage` inserts next to
+    it, so the wizard asks for the folder twice, and which of the two comes first is not stable
+    between runs. Hide the built-in one with `installer.setDefaultPageVisible(QInstaller.TargetDirectory,
+    false)` from the `Component()` constructor; anchoring your page on that (now hidden) page id is fine.
+32. **Installing over an existing root leaves the previous install's uninstall key behind**, so the
+    OS app list shows the product twice (same folder, different GUID). Nothing in the installed
+    folder references that GUID, so a script cannot find it — delete the stale key by hand. A GUI
+    install over an existing root also leaves `maintenancetool.exe.new` (the full tool, tens of MB)
+    until the maintenance tool runs once.
+33. **The title bar is `<Title>` plus IFW's own hard-coded word "Setup"** (it is compiled into
+    `packagemanagergui.cpp`), and assigning `gui.windowTitle` from a control script does not stick.
+    If the setup file never carries a version in its name, put the number in `<Title>` and on the
+    first page, reading `installer.value("ProductVersion")` in scripts so it always matches the
+    payload.
+34. **`@StartMenuDir@` is only a real path if IFW's own Start Menu page runs.** Hide that page
+    (`setDefaultPageVisible(QInstaller.StartMenuSelection, false)`) and the variable stays the bare
+    folder name from `<StartMenuDir>`, so `CreateShortcut` writes the `.lnk` beside the setup
+    process's **current directory** instead of the Start Menu. A headless `--root` install resolves it
+    correctly, so only a GUI run catches this. Either test the GUI path or spell the folder out with
+    `@HomeDir@`.
+
 ## 4. Releasing — the order is the whole point
 
 The version, the binary, the tag and the release page must agree. That is only true in this order:
@@ -197,6 +234,15 @@ build\App-Setup.exe install com.vendor.app --root <temp> --am --confirm-command
   above. A page that silently does nothing is a script error with no message: print the return value
   of `addWizardPage` / `setDefaultPageVisible` with a temporary `QMessageBox` (gotcha 25) instead of
   re-reading the script.
+- **Purges are package-keyed, not root-keyed, and they are not synchronous from a script.**
+  `maintenancetool.exe purge --root <scratch>` resolves *which* files through the shared registry, so
+  a purge can reach an install in a different folder; PowerShell's `&` also returns before the tool
+  exits. Run one purge at a time, wait for the process, and never leave a purge in flight while
+  another install or purge runs.
+- **Launch the wizard with `Start-Process`, not with an automation `launch` command**, which waits for
+  the process to settle and burns its whole timeout on a wizard that stays open. Then poll
+  `list-windows`. After each click, snapshot again: the primary button keeps its automation id but
+  renames (`Next >` → `Install` → `Finish`), and a snapshot taken too early still shows the old page.
 
 ## 7. PowerShell and GitHub CLI traps
 

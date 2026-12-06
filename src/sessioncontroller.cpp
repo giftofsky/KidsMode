@@ -1066,8 +1066,11 @@ void SessionController::installAndRestart()
     const QString cmdPath = QDir::temp().filePath(QStringLiteral("kidsmode-update.cmd"));
     const QString installDir = QCoreApplication::applicationDirPath();
     // IFW's `install` refuses a root that already holds an installation (TargetDirectoryInUse)
-    // — proven headless — so an update must purge first. Purge leaves InstallationLog.txt
-    // behind, and that alone trips the same refusal again, so it is deleted too. One press lost
+    // — proven headless — so an update must purge first. Purge does not leave the folder empty:
+    // it keeps InstallationLog.txt, and since config.xml sets RemoveTargetDir=false (so the setup
+    // wizard accepts the old folder) it also keeps maintenancetool.exe and installerResources. Any
+    // one of those trips the refusal again — the file IFW looks for is the maintenance tool — so all
+    // of them are deleted. One press lost
     // freshly installed files (Qt6Gui.dll + exe) right after an install that reported success —
     // cause never pinned down (purge is synchronous, Defender logged nothing) — so the whole
     // old dir is backed up, the script waits on both sides of the install, and a sentinel DLL
@@ -1088,7 +1091,8 @@ void SessionController::installAndRestart()
         "Kids Mode*.lnk\" \"%TEMP%\\KidsModeStartup\\\" >nul 2>&1\r\n"
         "\"%3\\maintenancetool.exe\" purge --root \"%3\" --am --confirm-command >> \"%LOG%\" 2>&1\r\n"
         "echo purge exit %ERRORLEVEL% >> \"%LOG%\"\r\n"
-        "del \"%3\\InstallationLog.txt\" >nul 2>&1\r\n"
+        "del \"%3\\InstallationLog.txt\" \"%3\\maintenancetool.exe\" \"%3\\maintenancetool.exe.new\" >nul 2>&1\r\n"
+        "rd /s /q \"%3\\installerResources\" >nul 2>&1\r\n"
         "ping -n 4 127.0.0.1 >nul\r\n"
         "\"%2\" install com.kidsmode.app --root \"%3\" --am --confirm-command >> \"%LOG%\" 2>&1\r\n"
         "echo install exit %ERRORLEVEL% >> \"%LOG%\"\r\n"

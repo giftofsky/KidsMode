@@ -12,7 +12,77 @@ function Component()
     // component page is a single pre-checked row for a one-component product: a wasted click.
     installer.setDefaultPageVisible(QInstaller.StartMenuSelection, false);
     installer.setDefaultPageVisible(QInstaller.ComponentSelection, false);
-    component.loaded.connect(this, Component.prototype.addShortcutPage);
+    // Our own folder page is added next to IFW's, which stays in the wizard unless it is hidden
+    // here: two pages asking for the same path, in an order that is not stable between runs. This
+    // is also the page that refuses a folder holding an installation.
+    installer.setDefaultPageVisible(QInstaller.TargetDirectory, false);
+    component.loaded.connect(this, Component.prototype.addPages);
+}
+
+// Both of our pages, in the order the wizard walks them.
+Component.prototype.addPages = function()
+{
+    this.addTargetPage();
+    this.addShortcutPage();
+}
+
+// IFW's own page refuses a folder that already holds an installation, and that is the one thing a
+// parent updating by hand has to be able to do: the versions before the in-app updater have no other
+// way up. This page takes its place and warns about what it finds instead of blocking it.
+Component.prototype.addTargetPage = function()
+{
+    if (!installer.addWizardPage(component, "TargetWidget", QInstaller.TargetDirectory))
+        return;
+    var page = gui.pageWidgetByObjectName("DynamicTargetWidget");
+    if (page === null)
+        return;
+    page.windowTitle = "Installation Folder";
+    page.note.text = "Where Kids Mode goes. Installing a new version here replaces the old one.";
+    var self = this;
+    page.targetDirectory.text = installer.value("TargetDir").replace(/\//g, "\\");
+    page.targetDirectory.textChanged.connect(self, Component.prototype.targetChanged);
+    page.targetChooser.clicked.connect(self, Component.prototype.chooseTarget);
+    self.targetChanged(page.targetDirectory.text);
+}
+
+Component.prototype.chooseTarget = function()
+{
+    var page = gui.pageWidgetByObjectName("DynamicTargetWidget");
+    if (page === null)
+        return;
+    var dir = QFileDialog.getExistingDirectory("Choose the folder to install Kids Mode into.",
+        page.targetDirectory.text);
+    if (dir !== "")
+        page.targetDirectory.text = dir.replace(/\//g, "\\");
+}
+
+// Nothing here deletes or creates anything: the install itself overwrites the old files, so pressing
+// Cancel later always leaves the version that is already there in place.
+Component.prototype.targetChanged = function(text)
+{
+    var page = gui.pageWidgetByObjectName("DynamicTargetWidget");
+    if (page === null)
+        return;
+    var dir = String(text).replace(/^\s+|\s+$/g, "").replace(/^"|"$/g, "");
+    page.complete = false;
+    if (dir === "")
+    {
+        page.warning.text = "Type a folder, or press Browse...";
+        return;
+    }
+    installer.setValue("TargetDir", dir);
+    page.complete = true;
+    if (installer.fileExists(dir + "/maintenancetool.exe"))
+    {
+        // Naming the version here is the answer to "is this file newer than what I have?".
+        page.warning.text = "<span style=\"color:#2e8f49;\">Kids Mode "
+            + installer.value("ProductVersion") + " will replace the version already in this folder. "
+            + "The PIN, the daily limit and the app list live in your user profile, so they are kept.</span>";
+    }
+    else
+    {
+        page.warning.text = "";
+    }
 }
 
 Component.prototype.addShortcutPage = function()
@@ -60,8 +130,11 @@ Component.prototype.createOperations = function()
     var desktop = installer.value("KidsMode.DesktopShortcut") === "true";
     var startup = installer.value("KidsMode.StartupShortcut") === "true";
 
+    // @StartMenuDir@ is only turned into a real path by IFW's Start Menu page, which this installer
+    // hides - in a GUI run it stays the bare folder name and the shortcut lands in the setup's
+    // current directory. Spell the per-user path out, like the Startup shortcut below.
     component.addOperation("CreateShortcut", "@TargetDir@/KidsMode.exe",
-        "@StartMenuDir@/Kids Mode.lnk",
+        "@HomeDir@\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Kids Mode\\Kids Mode.lnk",
         "workingDirectory=@TargetDir@");
 
     // The .lnk shows the app icon: resources/app.rc embeds it into the exe.

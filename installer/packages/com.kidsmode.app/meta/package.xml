@@ -2,11 +2,12 @@
 <Package>
     <DisplayName>Kids Mode</DisplayName>
     <Description>Full-screen launcher of parent-approved apps with a daily time budget.</Description>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <ReleaseDate>2026-11-25</ReleaseDate>
     <Default>true</Default>
     <Script>installscript.qs</Script>
     <UserInterfaces>
+        <UserInterface>targetwidget.ui</UserInterface>
         <UserInterface>ShortcutsWidget.ui</UserInterface>
     </UserInterfaces>
 </Package>

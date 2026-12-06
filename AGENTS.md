@@ -194,11 +194,15 @@ Rules:
   stored digest (mismatch deletes the file) → **Install and restart** / **Later** (Later cancels an
   in-flight download).
 - `installAndRestart()` cannot replace a running exe, and IFW's `install` **refuses a root that
-  already holds an installation** (`TargetDirectoryInUse` — proven headless; the symptom is an
-  update that "succeeds" silently forever after the first one). So the detached cmd helper:
+  already holds an installation** (`TargetDirectoryInUse`; the file it really looks for is
+  `maintenancetool.exe`, and the symptom is an update that "succeeds" silently forever). `purge`
+  does not remove that file — proven on a root installed by the released 1.0.0 setup, which is why
+  **1.0.0's own helper could never finish an update**: it deleted only `InstallationLog.txt`. So the
+  detached cmd helper:
   wait for this PID → `robocopy` the whole dir to temp **plus** copy the Startup-folder shortcut
   (purge removes it and a headless install defaults that box **off**) → `maintenancetool.exe purge
-  --root` → `del <installdir>\InstallationLog.txt` (purge leaves it and that file alone trips
+  --root` → `del <installdir>\InstallationLog.txt maintenancetool.exe maintenancetool.exe.new` plus
+  `rd /s /q <installdir>\installerResources` (purge leaves all of these and any one of them trips
   the same refusal) → wait 3 s → `KidsMode-Setup.exe install com.kidsmode.app --root <installdir>
   --am --confirm-command` → wait 3 s — one press lost **freshly installed** files after a
   successful install (`Qt6Gui.dll` + exe gone, app died at the loader); cause never pinned down
@@ -394,11 +398,34 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
   Folder*) asks where to put the launchers: Start Menu always, Desktop ticked by default, Startup
   clear by default — that box carries the red "off means no autostart" note, because ticking it is
   what makes Kids Mode take over the child's sign-in. `@DesktopDir@` is used for the desktop entry,
-  so a OneDrive-redirected desktop still works. The **first page's text is rewritten in
+  so a OneDrive-redirected desktop still works. The **Start Menu entry spells the path out**
+  (`@HomeDir@\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Kids Mode\Kids Mode.lnk`) instead
+  of using `@StartMenuDir@`: IFW only turns that variable into a real path in its own Start Menu
+  page, which this installer hides, so in a GUI run it stays the bare folder name and the shortcut is
+  written beside whatever folder the setup was started from — a headless `--root` install resolves it
+  correctly, which is exactly how the test missed it. The **first page's text is rewritten in
   `installer/controlscript.js`** (IFW's own Introduction page: the bear comes from `<Logo>`, the copy
   from its `MessageLabel`) - a component script is too late for that page. The wizard is Welcome ->
   Installation Folder -> Shortcuts -> Summary: IFW's Start Menu folder page (the folder is
-  `config.xml`'s `<StartMenuDir>`), its one-row component page and its page list are all hidden. The
+  `config.xml`'s `<StartMenuDir>`), its one-row component page and its page list are all hidden.
+  The **Installation Folder page is ours** (`targetwidget.ui` + `addTargetPage`/`targetChanged` in
+  `installscript.qs`), and IFW's own page must be hidden with
+  `setDefaultPageVisible(QInstaller.TargetDirectory, false)` — without that the wizard shows **two**
+  folder pages, in an order that is not stable between runs (that is how a build that looked fixed
+  still had the built-in page in front of ours). Ours keeps Browse and the "type a folder or press
+  Browse" refusal, and says in green that the version in that folder gets replaced while the PIN and
+  app list are kept — a parent updating a pre-OTA install by hand has no other way up, and the
+  built-in page blocked exactly that. **`<RemoveTargetDir>` must stay `false`** for this: IFW repeats
+  the same refusal at install time, and only that value skips it. The version goes on **three**
+  surfaces, because the setup file is always `KidsMode-Setup.exe` and carries no number: the title
+  bar (`<Title>`, shown by IFW with its own hard-coded "Setup" appended — setting `gui.windowTitle`
+  from a control script does not stick), the welcome page's subtitle, and the folder page's green
+  line. All three read `installer.value("ProductVersion")`, which `build-installer.ps1` stamps from
+  the built exe, so none can advertise a version the binary does not carry. `shortcut: the costs are
+  that uninstall leaves the folder behind, purge leaves maintenancetool.exe + installerResources (the
+  helper deletes them, see Updates), and installing over an existing root leaves the OLD uninstall
+  key behind, so Windows Settings lists Kids Mode twice — nothing in the install references that
+  GUID, so the stale key goes by hand.` The
   finish page offers **Start Kids Mode now**, ticked by default (`<RunProgram>`), because the first
   run is the setup dialog.
   `installer/make-assets.ps1` regenerates `app.ico` / `windowicon.png` / `logo.png` from
@@ -427,8 +454,11 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
   `@StartMenuDir@` and `@DesktopDir@` ignore `--root` and touch the **real** user folders — the
   test creates and removes real shortcuts. Worse: the uninstall registry key and those shortcuts
   are keyed by **package**, not root — purging a scratch root wipes the real installs' key and
-  shortcuts (restore per root: purge, `del <root>\InstallationLog.txt`, install). And purge
-  removes what the install found in the root, not just the payload — never point `--root` at a
+  shortcuts (restore per root: purge, delete what purge leaves, install). And purge removes what
+  the install found in the root, not just the payload, and it picks *which* files through the shared
+  package registry rather than the root it is pointed at — so **run purges one at a time and wait
+  for each to exit** (PowerShell's `&` returns before maintenancetool.exe is done, and one late
+  scratch purge deleted a real install folder during the 1.0.1 work). Never point `--root` at a
   directory you share with other files (a scratch purge ate a whole CMake build tree; the kit
   reconfigure rebuilt it). `--root` is refused in graphical mode, and the wizard freezes if its
   stderr is a pipe nobody drains (`cmd /c setup.exe --verbose > log.txt 2>&1`).
