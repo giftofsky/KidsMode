@@ -3,3 +3,6 @@ build/
 opencode.json
 installer/packages/com.kidsmode.app/data/
 backlog/
+# Local research notes. Files already tracked (docs/images/, the installer checklist)
+# stay tracked; this keeps new working documents out of git status.
+docs/
