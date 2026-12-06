@@ -101,7 +101,39 @@ parent can read out loud.
 
 Download **`KidsMode-Setup.exe`** from the [latest release](https://github.com/giftofsky/KidsMode/releases/latest)
 — one offline file, about 45 MB, that includes everything it needs (no Qt or developer tools
-required). It installs for the current user only and asks for no administrator rights.
+required). It installs for the current user only and asks for no administrator rights. The wizard's
+title bar and first page name the version they are carrying, so you can check it against the version
+you already have (installed: press **Parent**, enter the PIN, **Settings…** — the number is the last
+line of the dialog).
+
+### If Windows says "unknown publisher"
+
+The setup file is **not code-signed**, so a file you just downloaded opens with a blue
+**"Windows protected your PC"** and **"Publisher: Unknown publisher"**. That is Microsoft Defender
+SmartScreen reacting to a program it cannot match to a known publisher — it has not found anything
+wrong with the file. Press **Run anyway** and the install carries on normally. Installing over an
+older version is fine: pick the same folder and setup replaces it, while your PIN, the daily limit
+and the app list live in your user profile and are kept.
+
+If you would rather check the file first, GitHub publishes a SHA-256 for every release file (open the
+**•••** menu beside it on the release page) and you can get your copy's value with:
+
+```powershell
+(Get-FileHash "$env:USERPROFILE\Downloads\KidsMode-Setup.exe").Hash
+```
+
+Two honest notes:
+
+- **One Windows setting has no "Run anyway".** Windows 11's *Smart App Control* refuses unsigned
+  programs outright. It is off by default on most home PCs and on upgraded machines; if yours has it
+  on, the options are to turn it off (Settings ▸ Privacy & security ▸ Windows Security ▸ App & browser
+  control — and it cannot be switched back on without reinstalling Windows, so decide deliberately)
+  or wait for a signed release.
+- **Why it is still unsigned.** A publisher name costs money or a public build pipeline: certificate
+  authorities charge roughly $100–1,000 a year, Microsoft's own signing service $9.99 a month, and
+  the free route for open-source projects (SignPath Foundation) requires every release to be built by
+  CI from this repository rather than on a developer's machine. The app itself is unsigned too; that
+  one never warns, it only shows in the file's properties.
 
 ## Set it up (about two minutes)
 
