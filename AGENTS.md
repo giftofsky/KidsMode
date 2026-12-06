@@ -4,9 +4,13 @@ Windows 11 kids launcher: a full-screen grid of parent-approved apps with a dail
 When the time runs out it closes the running app and locks the screen until a parent types the
 PIN. Then the parent can **add 15 minutes** or **quit Kids Mode**.
 
-**Status:** v1.0.0 released on GitHub (`origin` = giftofsky/KidsMode; v0.6.0 first OTA-capable release,
-OTA proven live 0.6.1 → 1.0.0). `KidsModeCore` (timer, policy, state, pin), `SessionController` and the
-Widgets UI build; the QTest suites pass.
+**Status:** v1.0.1 released on GitHub (`origin` = giftofsky/KidsMode). 1.0.1 is the installer fix:
+installing over an existing folder works, and the setup names its version on three surfaces plus its
+own file properties. v0.6.0 was the first OTA-capable release, OTA proven live 0.6.1 → 1.0.0; the
+in-app **1.0.0 → 1.0.1** path is now unblocked (1.0.1's `RemoveTargetDir=false` is what lets the
+downloaded setup install into the folder 1.0.0's helper purged) but was **not** exercised end to end —
+this box was already on 1.0.1 by the time v1.0.1 was published. `KidsModeCore` (timer, policy, state,
+pin), `SessionController` and the Widgets UI build; the QTest suites pass.
 
 **Simple by design.** This is a family tool, not parental-control software. It is a UI boundary,
 not a security boundary: Ctrl+Alt+Del, Task Manager, another account or a reboot can get around
