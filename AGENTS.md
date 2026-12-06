@@ -428,6 +428,19 @@ E:\Qt\6.11.0\msvc2022_64\bin\windeployqt.exe build\Release\KidsMode.exe
   GUID, so the stale key goes by hand.` The
   finish page offers **Start Kids Mode now**, ticked by default (`<RunProgram>`), because the first
   run is the setup dialog.
+  The setup .exe gets its **own file properties** (what Properties ▸ Details shows) from **a stamped
+  copy of `installerbase.exe`, passed to `binarycreator -t`**. That template ships a version resource
+  whose strings are all empty, so the downloaded file carried no company, product or version at all —
+  nothing for a parent to read over the phone, and signing services refuse artifacts whose metadata
+  they cannot check. **Never stamp the packed setup**: `BeginUpdateResource` rewrites the PE and
+  drops everything after the last section, which is where IFW keeps the payload (measured: 12 MB
+  gone, an installer that cannot install). `build-installer.ps1` writes the resource as raw bytes
+  (no Windows SDK needed), replaces it in every language the template already carries (1033 — adding
+  a second one leaves the empty strings winning), and `VS_FIXEDFILEINFO` has to start with
+  `BD 04 EF FE` (`0xFEEF04BD`): one byte out of order and Windows reports the resource as absent.
+  Any signing step goes **after** this one, since editing resources invalidates a signature.
+  The company name is **`JackyPowerStation`** in all three places (the app's `CompanyName`, the
+  setup's, and `<Publisher>`), the same name ScreenFilter claims, so one signing identity covers both.
   `installer/make-assets.ps1` regenerates `app.ico` / `windowicon.png` / `logo.png` from
   `resources/app-icon.png`. Ships the Qt DLLs and the MSVC CRT so it works on any
   Windows 10/11 x64 PC without admin. `installer/` holds the IFW config; the payload in

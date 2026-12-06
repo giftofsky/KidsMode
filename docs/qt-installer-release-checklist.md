@@ -167,6 +167,21 @@ properties, and `<Version>` in both metadata files is rewritten at pack time fro
     process's **current directory** instead of the Start Menu. A headless `--root` install resolves it
     correctly, so only a GUI run catches this. Either test the GUI path or spell the folder out with
     `@HomeDir@`.
+ 35. **The packed setup .exe has no file properties of its own** — `binarycreator` copies its
+    `installerbase.exe`, whose version resource carries empty strings, so Properties ▸ Details on the
+    download shows no company, product or version. Stamp **a copy of the template** and pass it with
+    `-t`; **never stamp the finished setup**: `BeginUpdateResource` rewrites the PE and drops
+    everything after the last section, which is where the offline payload sits (measured: 12 MB gone,
+    and an installer that cannot install). Write the replacement in the language the template already
+    uses — adding a second `RT_VERSION` leaves the empty one winning — and note `VS_FIXEDFILEINFO`
+    begins with the DWORD `0xFEEF04BD` (`BD 04 EF FE` on disk): get one byte wrong and Windows reports
+    the resource as absent, with no error from the API. A signing step goes after this one, because
+    editing resources invalidates a signature.
+ 36. **Two PowerShell traps bite a raw-bytes resource writer.** A parameter keeps its declared type
+    for the rest of the function, so `function F([string]$Key) { $key = …bytes }` silently coerces
+    the bytes to `"67 0 111 0 …"` — PowerShell names are case-insensitive, so `$key` *is* `$Key`. And
+    a function returning `[byte[]]` hands its caller an `Object[]`, which `List[byte].AddRange`
+    rejects: cast at the call site.
 
 ## 4. Releasing — the order is the whole point
 

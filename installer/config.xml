@@ -6,7 +6,10 @@
          "Kids Mode 1.0.1 Setup" - the version has to be here because the setup file is always
          named KidsMode-Setup.exe. build-installer.ps1 rewrites the number from the built exe. -->
     <Title>Kids Mode 1.0.1</Title>
-    <Publisher>Kids Mode</Publisher>
+    <!-- The publisher as Settings > Apps lists it. The company name, not the product name, so it
+         matches CompanyName in the exe's version resource and whatever name a signing
+         certificate carries. -->
+    <Publisher>JackyPowerStation</Publisher>
     <WizardStyle>Modern</WizardStyle>
     <!-- One component: the page list only adds noise, and it lists pages this install never shows. -->
     <WizardShowPageList>false</WizardShowPageList>
